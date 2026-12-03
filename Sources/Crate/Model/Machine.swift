@@ -26,6 +26,9 @@ struct Machine: Identifiable, Codable, Hashable {
     /// The kernel command line its image boots with; nil for one put on by
     /// hand, which gets MachineRunner's own.
     var cmdline: String?
+    /// TCP ports on this iPhone that reach ports in the guest; nil, from before
+    /// there were forwards, is none.
+    var portForwards: [PortForward]? = nil
     /// Whether the guest's Vulkan runs on the iPhone's GPU (Venus), beside its
     /// OpenGL. Set from the image at install; nil, from before there was the
     /// choice, goes by the image (`venusByDefault`).

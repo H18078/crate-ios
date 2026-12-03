@@ -48,6 +48,20 @@ struct MachineSettingsSheet: View {
                         Text("With iPhone Duo open in landscape, the desktop runs under the toolbar to the edge of the screen, the toolbar's buttons over it. Off, it stops beside them.")
                     }
                 }
+
+                Section {
+                    NavigationLink {
+                        PortForwardingScreen(machineID: machine.id)
+                    } label: {
+                        LabeledContent("Port Forwarding") {
+                            Text(forwards.isEmpty ? "None" : "\(forwards.count)")
+                        }
+                    }
+                } header: {
+                    Text("Network")
+                } footer: {
+                    Text("Reach servers in the VM at 127.0.0.1 on this iPhone only.")
+                }
             }
             .navigationTitle("\(machine.name) Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -121,5 +135,9 @@ struct MachineSettingsSheet: View {
 
     private var current: Machine {
         store.machines.first { $0.id == machine.id } ?? machine
+    }
+
+    private var forwards: [PortForward] {
+        current.portForwards ?? []
     }
 }

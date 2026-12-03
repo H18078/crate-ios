@@ -70,6 +70,8 @@ Linux images of your own, and other operating systems.
 - JIT from crate's built-in StikJIT, or from StikDebug
 - Keep Running in Background: crate plays silence so iOS doesn't suspend it,
   and a VM keeps running after you switch apps or lock the screen
+- TCP port forwarding on 127.0.0.1, so apps on the iPhone can reach servers in
+  the VM
 - Logs to share for bug reports, kept across a crash, with memory tracking
 
 ## Install

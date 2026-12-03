@@ -193,6 +193,7 @@ final class MachineRunner {
         /// The first-boot settings, when the VM was installed with them.
         let seed: String?
         let commandLine: String
+        let portForwards: [PortForward]
         let displayModes: [crate_display_mode]
         let gpu: crate_gpu
 
@@ -205,6 +206,14 @@ final class MachineRunner {
             disk = files.disk.path
             seed = FileManager.default.fileExists(atPath: files.seed.path) ? files.seed.path : nil
             commandLine = vm.cmdline ?? Self.commandLine
+            var seenHostPorts = Set<Int>()
+            portForwards = (vm.portForwards ?? []).filter { forward in
+                guard forward.isEnabled,
+                      (1024...65535).contains(forward.hostPort),
+                      (1...65535).contains(forward.guestPort),
+                      seenHostPorts.insert(forward.hostPort).inserted else { return false }
+                return true
+            }
             displayModes = display.modes(after: Self.modes(preferring: vm.display))
             gpu = Self.gpu(venus: vm.usesVenus)
         }
@@ -299,7 +308,21 @@ final class MachineRunner {
             },
             {
                 var network: UInt32 = 0
-                return check(crate_config_add_network(config, &network), "the network")
+                if let failure = check(crate_config_add_network(config, &network), "the network") {
+                    return failure
+                }
+                for forward in settings.portForwards {
+                    let status = "127.0.0.1".withCString { address in
+                        crate_config_add_port_forward(config, network, CRATE_TCP, address,
+                                                      UInt16(forward.hostPort),
+                                                      UInt16(forward.guestPort))
+                    }
+                    if status != CRATE_OK {
+                        AppLog.write("vm: port forward \(forward.address) -> guest \(forward.guestPort) "
+                                     + "refused: \(String(cString: crate_last_error()))")
+                    }
+                }
+                return nil
             },
             {
                 var callbacks = console.callbacks
