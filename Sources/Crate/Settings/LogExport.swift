@@ -23,6 +23,7 @@ enum LogExport {
                 + "available \(memory.available.map { Format.memory($0) } ?? "n/a"), "
                 + "footprint \(Format.memory(memory.footprint))",
             "jit method: \(UserDefaults.standard.string(forKey: SettingsKey.jitMethod) ?? JITMethod.standard.rawValue)",
+            "keep running in background: \(UserDefaults.standard.bool(forKey: SettingsKey.keepRunningInBackground) ? "on" : "off")",
             "",
             "== This launch ==",
             AppLog.contents(),

@@ -14,14 +14,14 @@ import SwiftUI
 /// Picture in Picture starts by itself when crate goes to the background, as
 /// long as the person hasn't turned that off (Settings > General > Picture in
 /// Picture). It doesn't survive everything, though (iOS may stop it while it
-/// asks for the passcode), so crate also plays silence meanwhile, which keeps
-/// it running either way: the audio background mode is there for both.
+/// asks for the passcode), so crate also uses SilentAudioKeepAlive meanwhile,
+/// which keeps it running either way: the audio background mode is there for
+/// both.
 @MainActor
 final class PairingCodePictureInPicture: NSObject {
     let layer = AVSampleBufferDisplayLayer()
     private var controller: AVPictureInPictureController?
     private var refresh: Timer?
-    private var silence: AVAudioEngine?
     private var text = (title: "Pair with crate", code: "", note: "Privacy & Security › Developer Mode")
 
     /// The 16:9 frame size drawn, in pixels.
@@ -40,15 +40,13 @@ final class PairingCodePictureInPicture: NSObject {
 
     var isSupported: Bool { controller != nil }
 
-    /// Starts drawing, and readies the audio session Picture in Picture needs
-    /// (it plays nothing, and mixes with whatever else is playing).
+    /// Starts drawing, and starts the silence that keeps crate running while
+    /// the person is in Settings.
     func start() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
         // Only while pairing: afterwards it would float up again on every
         // trip out of crate.
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
-        playSilence()
+        SilentAudioKeepAlive.shared.setPairing(true)
         draw()
         // A frame now and then, so the layer always has a current one.
         refresh = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -59,12 +57,11 @@ final class PairingCodePictureInPicture: NSObject {
     func stop() {
         refresh?.invalidate()
         refresh = nil
-        silence?.stop()
-        silence = nil
         controller?.canStartPictureInPictureAutomaticallyFromInline = false
         controller?.stopPictureInPicture()
         layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Last, once Picture in Picture has let go.
+        SilentAudioKeepAlive.shared.setPairing(false)
     }
 
     /// The code, with where to find "Pair with crate" until Settings has
@@ -79,12 +76,12 @@ final class PairingCodePictureInPicture: NSObject {
     /// crate is back in front, which then calls stop(). crate needn't keep
     /// running for it any more, and it won't float up again by itself.
     func finish(paired: Bool) {
-        silence?.stop()
-        silence = nil
         controller?.canStartPictureInPictureAutomaticallyFromInline = false
         text = paired ? ("crate", "Paired", "Return to crate to finish")
                       : ("crate", "Not Paired", "Return to crate to try again")
         draw()
+        // Last, so the frame above is in before iOS may suspend crate.
+        SilentAudioKeepAlive.shared.setPairing(false)
     }
 
     var isActive: Bool { controller?.isPictureInPictureActive ?? false }
@@ -97,27 +94,6 @@ final class PairingCodePictureInPicture: NSObject {
     /// Floats the code now, from a button tap (starting it needs one).
     func startNow() {
         controller?.startPictureInPicture()
-    }
-
-    /// A quiet buffer on a loop: while it plays, iOS doesn't suspend crate.
-    private func playSilence() {
-        guard silence == nil else { return }
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100) else { return }
-        buffer.frameLength = buffer.frameCapacity  // zeroed: silence
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        do {
-            try engine.start()
-        } catch {
-            AppLog.write("jit: pairing: couldn't play silence to stay running (\(error.localizedDescription))")
-            return
-        }
-        player.scheduleBuffer(buffer, at: nil, options: .loops)
-        player.play()
-        silence = engine
     }
 
     // MARK: - Drawing

@@ -13,8 +13,9 @@ import UIKit
 /// parts arrive, grows it to the VM's size, and writes the owner's settings
 /// for the first boot (SeedDisk).
 ///
-/// The download runs while crate is open, with the screen kept awake; leaving
-/// crate stops it, and its files go at the next launch (MachineStore).
+/// The download runs with the screen kept awake and the silence keep-alive on,
+/// so leaving crate doesn't stop it. If crate is killed partway, its files go
+/// at the next launch (MachineStore).
 @MainActor
 @Observable
 final class Installer {
@@ -50,10 +51,16 @@ final class Installer {
         AppLog.write("install: \(image.id) \(image.version) as \(machine.id), "
                      + "footprint \(MemoryReport().footprint >> 20) MiB")
         let reporter = Reporter { [weak self] phase in self?.phase = phase }
-        // Locking the screen would suspend crate and end the install.
+        // Locking the screen would suspend crate and end the install, and the
+        // download should carry on out of front too. Keep the screen awake
+        // while crate is shown, and play silence while it isn't.
         UIApplication.shared.isIdleTimerDisabled = true
+        SilentAudioKeepAlive.shared.setInstalling(true)
         task = Task {
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            defer {
+                UIApplication.shared.isIdleTimerDisabled = false
+                SilentAudioKeepAlive.shared.setInstalling(false)
+            }
             do {
                 try await Self.run(image, files: files, diskBytes: Int64(diskGB) << 30, owner: owner,
                                    instance: machine.id, reporter: reporter)

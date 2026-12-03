@@ -13,6 +13,7 @@ struct SettingsScreen: View {
     @AppStorage(SettingsKey.codeRegionMB) private var codeRegionMB = CodeRegion.standard
     @AppStorage(SettingsKey.logsEnabled) private var logsEnabled = true
     @AppStorage(SettingsKey.logsTrackMemory) private var trackMemory = true
+    @AppStorage(SettingsKey.keepRunningInBackground) private var keepRunningInBackground = false
     @AppStorage(SettingsKey.vulkanDriver) private var vulkanDriver = VulkanDriver.kosmicKrisp.rawValue
 
     @State private var memory = MemoryReport()
@@ -25,6 +26,7 @@ struct SettingsScreen: View {
                 jitSection
                 memorySection
                 graphicsSection
+                backgroundSection
                 logsSection
                 aboutSection
             }
@@ -192,6 +194,20 @@ struct SettingsScreen: View {
                  : inBuild
                  ? "The VMs' Vulkan apps run on MoltenVK: KosmicKrisp needs a GPU with Metal 4."
                  : "The VMs' Vulkan apps run on MoltenVK: this build of crate doesn't include KosmicKrisp.")
+        }
+    }
+
+    // MARK: - Background
+
+    private var backgroundSection: some View {
+        Section {
+            Toggle("Keep Running in Background", isOn: $keepRunningInBackground)
+        } header: {
+            Text("Background")
+        } footer: {
+            Text("Plays silence so iOS doesn't suspend crate when you switch apps or lock the screen: "
+                 + "a running VM keeps running. It uses more battery. Installs and JIT pairing play the "
+                 + "same silence while they run, whether this is on or off.")
         }
     }
 

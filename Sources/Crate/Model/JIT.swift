@@ -33,6 +33,10 @@ enum SettingsKey {
     /// memory while a VM runs. Both on unless turned off.
     static let logsEnabled = "logs.enabled"
     static let logsTrackMemory = "logs.trackMemory"
+    /// Settings > Background: play silence so iOS doesn't suspend crate when it
+    /// isn't in front (SilentAudioKeepAlive). Persisted in UserDefaults by the
+    /// switch's @AppStorage, and applied again each launch.
+    static let keepRunningInBackground = "background.keepRunning"
     /// Settings > Graphics: what runs the guests' Vulkan (VulkanDriver).
     static let vulkanDriver = "gpu.vulkanDriver"
     /// The corner the full-screen VM menu's button was last dragged to

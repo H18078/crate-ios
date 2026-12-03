@@ -34,6 +34,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SettingsKey.jitAtLaunch) private var jitAtLaunch = true
     @AppStorage(SettingsKey.jitMethod) private var jitMethod = JITMethod.standard.rawValue
+    @AppStorage(SettingsKey.keepRunningInBackground) private var keepRunningInBackground = false
 
     /// Crate reopens on the tab it was left on.
     @SceneStorage("tab") private var tab = AppTab.home
@@ -78,8 +79,20 @@ struct RootView: View {
         }
         .task { openLaunchTab() }
         .onChange(of: jit.state, initial: true) { launchSettled() }
-        // Back from LocalDevVPN, if turning JIT on was waiting for it.
-        .onChange(of: scenePhase) { if scenePhase == .active { jit.cameToFront() } }
+        // Settings > Background. The switch is persisted in UserDefaults by
+        // its @AppStorage; apply the saved value here at launch and on change.
+        .onChange(of: keepRunningInBackground, initial: true) {
+            SilentAudioKeepAlive.shared.setEnabled(keepRunningInBackground)
+        }
+        // Back from LocalDevVPN, if turning JIT on was waiting for it. Back in
+        // front too, apply the switch again: update() keeps the silence on if
+        // pairing still wants it, and starts a stopped engine again.
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                jit.cameToFront()
+                SilentAudioKeepAlive.shared.setEnabled(keepRunningInBackground)
+            }
+        }
     }
 
     private var tabs: some View {

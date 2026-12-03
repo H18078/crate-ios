@@ -266,12 +266,12 @@ struct InstallScreen: View {
             case .downloading(let done, let total):
                 progress(title: "Downloading \(installer.image?.name ?? "")…",
                          value: total > 0 ? Double(done) / Double(total) : 0,
-                         detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · Keep crate open until it's done.",
+                         detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · crate keeps running until it's done.",
                          cancellable: true)
             case .unpacking(let done, let total):
                 progress(title: "Unpacking \(installer.image?.name ?? "")…",
                          value: total > 0 ? Double(done) / Double(total) : 0,
-                         detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · Keep crate open until it's done.",
+                         detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · crate keeps running until it's done.",
                          cancellable: true)
             case .finishing:
                 progress(title: "Installing \(installer.image?.name ?? "")…", value: nil,

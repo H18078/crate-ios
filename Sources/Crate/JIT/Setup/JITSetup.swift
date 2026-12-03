@@ -124,13 +124,15 @@ final class JITSetup {
                 self.pairing = .failed("Settings stopped answering before pairing finished. Try again.")
             }
         case .paired(let record):
-            finishPairing(paired: true)
+            // Save it while the silence still holds crate up; then let go.
             do {
                 try PairingFile.store(record)
                 hasPairingFile = true
                 pairing = .idle
                 preparation = .idle
+                finishPairing(paired: true)
             } catch {
+                finishPairing(paired: false)
                 pairing = .failed("crate couldn't save the pairing (\(error.localizedDescription)).")
             }
         case .failed(let message):

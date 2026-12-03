@@ -75,8 +75,10 @@ targets:
           - CFBundleURLName: com.amendez.crate
             CFBundleURLSchemes:
               - crate
-        # Picture in Picture, which floats the pairing code over Settings and
-        # keeps crate running while the person types it there.
+        # Audio: silence that keeps crate running in the background, for
+        # Settings' "Keep Running in Background" and for JIT pairing's Picture
+        # in Picture, which floats the pairing code over Settings while the
+        # person types it there.
         UIBackgroundModes:
           - audio
     dependencies:

@@ -68,6 +68,8 @@ Linux images of your own, and other operating systems.
 - iPhone Duo layouts that follow the fold
 - The VM's serial console, a tab away from its desktop
 - JIT from crate's built-in StikJIT, or from StikDebug
+- Keep Running in Background: crate plays silence so iOS doesn't suspend it,
+  and a VM keeps running after you switch apps or lock the screen
 - Logs to share for bug reports, kept across a crash, with memory tracking
 
 ## Install
@@ -191,9 +193,10 @@ KDE Plasma or Xfce, and Arch Linux ARM with KDE Plasma or Xfce. Each release has
 listing every image's kernel, initrd and disk (xz, in parts under 2 GiB) with
 their SHA-256s, its kernel command line, and its cloud-init vendor-data.
 
-Install reads the latest catalog, downloads an image (crate must stay open
-meanwhile), checks every file, unpacks the disk through Apple's xz decoder as
-its parts arrive (sparsely: empty space takes no room) and grows it to 32 GB.
+Install reads the latest catalog, downloads an image (crate keeps itself
+running meanwhile, so it can be left), checks every file, unpacks the disk
+through Apple's xz decoder as its parts arrive (sparsely: empty space takes no
+room) and grows it to 32 GB.
 The account comes from a seed disk crate writes beside it (`seed.img`, FAT,
 labelled CIDATA): cloud-init's NoCloud user-data with the user, a SHA-512
 crypt of the password, the hostname and time zone, plus the image's
