@@ -3,96 +3,163 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AVFoundation
+import Foundation
+import UIKit
 
-/// Plays silence through an audio session so iOS keeps crate running when it
-/// isn't in front: `UIBackgroundModes` has `audio`, and an app that is playing
-/// is not suspended.
-///
-/// Three things ask for it: Settings' "Keep Running in Background", JIT
-/// pairing, and an image install. It plays while any of them does; more than
-/// one can ask at once. The audio is a zeroed buffer on a loop, mixed with
-/// whatever else is playing, so nothing is heard.
+/// Keeps crate running with a looped silent buffer while the Settings switch
+/// wants it out of front, or while pairing/installing. The session is
+/// prewarmed in front; playback pauses there, keeping the session warm. Other
+/// audio mixes in.
 @MainActor
 final class SilentAudioKeepAlive {
     static let shared = SilentAudioKeepAlive()
 
-    /// Settings > Background: on for as long as the switch is. The switch is
-    /// the persisted value (@AppStorage); this is the runtime copy RootView
-    /// applies at launch and whenever it changes.
     private(set) var isEnabled = false
-    /// JIT pairing: on from advertising until pairing ends or crate is back in
-    /// front.
     private(set) var isPairing = false
-    /// An image install: on from Install until it finishes, fails or is
-    /// cancelled.
     private(set) var isInstalling = false
+
+    private var inFront = true
+    private var locked = false
 
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var interruption: NSObjectProtocol?
+    private var configuration: NSObjectProtocol?
+    private var mediaReset: NSObjectProtocol?
+    private var lockObservers: [NSObjectProtocol] = []
+
+    private var configured = false
+    private var active = false
+    private var watchdog: Timer?
+    private var retry: Task<Void, Never>?
+    private var retries = 0
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
     private init() {
-        // A call or Siri stops the engine, and it doesn't start again by
-        // itself. Start a fresh one when iOS says the interruption is over, if
-        // anyone still wants the silence.
         interruption = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
-        ) { [weak self] notification in
-            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             Task { @MainActor in self?.interrupted(type) }
         }
+        mediaReset = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.mediaServicesReset() }
+        }
+        lockObservers = [
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.setLocked(true) }
+            },
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.setLocked(false) }
+            },
+        ]
+        locked = !UIApplication.shared.isProtectedDataAvailable
     }
 
-    /// Settings > Background. Also called when crate comes back in front, to
-    /// start a stopped engine again.
+    // MARK: - Inputs
+
     func setEnabled(_ on: Bool) {
         isEnabled = on
         update()
     }
 
-    /// JIT pairing, which needs the silence whether the switch is on or not.
     func setPairing(_ on: Bool) {
         isPairing = on
         update()
     }
 
-    /// An image install, which keeps downloading and unpacking whether the
-    /// switch is on or not.
     func setInstalling(_ on: Bool) {
         isInstalling = on
         update()
     }
 
-    /// The silence plays while any of them asks for it.
+    func setForeground(_ foreground: Bool) {
+        guard inFront != foreground else { return }
+        inFront = foreground
+        if (!foreground || locked), retry != nil { beginBackgroundTask() }
+        update()
+    }
+
+    private func setLocked(_ locked: Bool) {
+        guard self.locked != locked else { return }
+        self.locked = locked
+        if locked, retry != nil { beginBackgroundTask() }
+        update()
+    }
+
+    // MARK: - Policy
+
+    private var wanted: Bool { isEnabled || isPairing || isInstalling }
+
+    private var shouldPlay: Bool {
+        isPairing || isInstalling || (isEnabled && (!inFront || locked))
+    }
+
     private func update() {
-        if isEnabled || isPairing || isInstalling {
+        guard wanted else {
+            teardown(deactivate: true)
+            return
+        }
+        guard prewarm() else {
+            scheduleRetry()
+            return
+        }
+        if shouldPlay {
             start()
         } else {
-            stop()
+            teardown(deactivate: false)
         }
     }
 
-    private func start() {
-        if engine?.isRunning == true { return }
-        // An engine that stopped (a route change, say) doesn't start again by
-        // itself, so take it down and make a new one.
-        if engine != nil { teardown() }
+    // MARK: - Session and engine
+
+    @discardableResult
+    private func prewarm() -> Bool {
         let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-            try session.setActive(true)
-        } catch {
-            AppLog.write("background: couldn't use the audio session (\(error.localizedDescription))")
+        if !configured {
+            do {
+                try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+                configured = true
+            } catch {
+                AppLog.write("background: couldn't configure the audio session (\(error.localizedDescription))")
+                return false
+            }
+        }
+        if !active {
+            do {
+                try session.setActive(true)
+                active = true
+            } catch {
+                AppLog.write("background: couldn't activate the audio session (\(error.localizedDescription))")
+                return false
+            }
+        }
+        return true
+    }
+
+    private func start() {
+        guard prewarm() else {
+            scheduleRetry()
             return
         }
+        if engine?.isRunning == true, player?.isPlaying == true { return }
+        if engine != nil || player != nil { teardown(deactivate: false) }
+
         let audioEngine = AVAudioEngine()
         let audioPlayer = AVAudioPlayerNode()
         audioEngine.attach(audioPlayer)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100) else {
             AppLog.write("background: couldn't make the silence buffer")
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
             return
         }
         buffer.frameLength = buffer.frameCapacity  // zeroed: silence
@@ -101,41 +168,124 @@ final class SilentAudioKeepAlive {
             try audioEngine.start()
         } catch {
             AppLog.write("background: couldn't play silence to stay running (\(error.localizedDescription))")
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            active = false
+            scheduleRetry()
             return
         }
         audioPlayer.scheduleBuffer(buffer, at: nil, options: .loops)
         audioPlayer.play()
         engine = audioEngine
         player = audioPlayer
-        AppLog.write("background: playing silence to stay running")
+        configuration = NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.AVAudioEngineConfigurationChange, object: audioEngine, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.engineConfigurationChanged() }
+        }
+        startWatchdog()
+        endBackgroundTask()
+        retry?.cancel()
+        retry = nil
+        retries = 0
+        // A prewarmed session can be reclaimed without an interruption.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            Task { @MainActor in self?.checkPlayback() }
+        }
     }
 
-    private func stop() {
-        guard engine != nil || player != nil else { return }
-        teardown()
-        AppLog.write("background: stopped")
-    }
-
-    private func teardown() {
+    /// Stops playback; with `deactivate` also releases the session.
+    private func teardown(deactivate: Bool) {
+        watchdog?.invalidate()
+        watchdog = nil
+        endBackgroundTask()
+        retry?.cancel()
+        retry = nil
+        retries = 0
+        if let configuration {
+            NotificationCenter.default.removeObserver(configuration)
+            self.configuration = nil
+        }
         player?.stop()
         engine?.stop()
         player = nil
         engine = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if deactivate {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            active = false
+        }
     }
+
+    // MARK: - Recovery
+
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkPlayback() }
+        }
+    }
+
+    private func checkPlayback() {
+        guard shouldPlay else { return }
+        guard engine?.isRunning != true || player?.isPlaying != true else { return }
+        AppLog.write("background: keep-alive stopped; restarting")
+        active = false
+        teardown(deactivate: false)
+        update()
+    }
+
+    private func scheduleRetry() {
+        guard wanted, retry == nil else { return }
+        retries += 1
+        let delay = min(60, 5 * pow(2, Double(retries - 1)))
+        if !inFront || locked { beginBackgroundTask() }
+        retry = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self.retry = nil
+            self.update()
+        }
+    }
+
+    /// One short task for a failed start out of front; ended on success or
+    /// expiration, never looped.
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Silent audio") { [weak self] in
+            Task { @MainActor in self?.endBackgroundTask() }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    // MARK: - Notifications
 
     private func interrupted(_ type: AVAudioSession.InterruptionType) {
         switch type {
         case .began:
-            player?.stop()
-            engine?.stop()
-            player = nil
-            engine = nil
+            active = false
+            teardown(deactivate: false)
         case .ended:
             update()
         @unknown default:
             break
         }
+    }
+
+    private func engineConfigurationChanged() {
+        guard wanted else { return }
+        active = false
+        teardown(deactivate: false)
+        update()
+    }
+
+    private func mediaServicesReset() {
+        configured = false
+        active = false
+        teardown(deactivate: false)
+        guard wanted else { return }
+        update()
     }
 }
