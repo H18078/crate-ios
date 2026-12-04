@@ -84,14 +84,15 @@ struct RootView: View {
         .onChange(of: keepRunningInBackground, initial: true) {
             SilentAudioKeepAlive.shared.setEnabled(keepRunningInBackground)
         }
-        // Back from LocalDevVPN, if turning JIT on was waiting for it. Back in
-        // front too, apply the switch again: update() keeps the silence on if
-        // pairing still wants it, and starts a stopped engine again.
-        .onChange(of: scenePhase) {
+        // Back from LocalDevVPN, if turning JIT on was waiting for it. The
+        // switch only prewarms in front; out of front or locked it plays.
+        // Pairing and installs play regardless.
+        .onChange(of: scenePhase, initial: true) {
+            SilentAudioKeepAlive.shared.setForeground(scenePhase != .background)
             if scenePhase == .active {
                 jit.cameToFront()
-                SilentAudioKeepAlive.shared.setEnabled(keepRunningInBackground)
             }
+            SilentAudioKeepAlive.shared.setEnabled(keepRunningInBackground)
         }
     }
 
