@@ -30,7 +30,7 @@ final class DisplayKeyBar: UIInputView, UIInputViewAudioFeedback {
 
     /// Ctrl and Super, each latched by its key until the next key press uses
     /// it, from this row or the keyboard: Ctrl then "c" is Ctrl-C either way.
-    /// Super is what the desktops' shortcuts are built on, and an iPhone
+    /// Super is what Linux shortcuts are built on, and an iPhone
     /// keyboard has nothing that sends it.
     private var latched: [UInt16] = [] {
         didSet {

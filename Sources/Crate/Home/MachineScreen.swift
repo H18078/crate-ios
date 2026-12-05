@@ -4,14 +4,13 @@
 
 import SwiftUI
 
-/// A VM, full screen. With JIT on it boots in crate and shows either its screen
-/// or its console, a terminal on the serial port, with a switch between them.
-/// Without JIT it offers to turn it on.
+/// A VM, full screen. With JIT on it boots in crate and shows its console, a
+/// terminal on the serial port. Without JIT it offers to turn it on.
 ///
-/// While the VM runs, the VM's screen or console takes the whole display: no
-/// bar, no status bar, and one floating button (MachineMenuButton) whose menu
-/// has what the bar has. Its menu leaves full screen for the bar, whose
-/// overflow menu goes back; each start opens full screen again.
+/// While the VM runs, the console takes the whole display: no bar, no status
+/// bar, and one floating button (MachineMenuButton) whose menu has what the bar
+/// has. Its menu leaves full screen for the bar, whose overflow menu goes back;
+/// each start opens full screen again.
 struct MachineScreen: View {
     let machine: Machine
 
@@ -24,40 +23,18 @@ struct MachineScreen: View {
     @State private var confirmingStop = false
     /// Full screen rather than the bar, while the VM runs (`isFullScreen`).
     @State private var fullScreen = true
-    @State private var showing = Showing.display
-    @State private var showsKeyboard = false
-    @State private var hasPicture = false
-    /// The guest restarted and the VM is starting again, until the new boot
-    /// draws: the display says so.
-    @State private var isRestarting = false
     /// `boot` has run once for this screen.
     @State private var bootAttempted = false
-    /// Where full screen's button is, so the screenshot's thumbnail goes to
-    /// the other bottom corner when the button is in its.
-    @AppStorage(SettingsKey.menuCorner) private var menuCorner = MenuCorner.bottomTrailing
     /// How many times the hinge has opened or closed further.
     @State private var folds = 0
     /// iPhone Duo is open: its inner display is the one in use.
     @State private var isOpen = false
     /// For ConsoleView: raised once each fold into the laptop posture.
     @State private var keyboardRequests = 0
-    /// Folded like a laptop, as the display or the console last saw: the
-    /// console then runs on under the keyboard, for its key row below the
-    /// fold (ConsoleHost).
+    /// Folded like a laptop, as the console last saw: the console then runs on
+    /// under the keyboard, for its key row below the fold (ConsoleHost).
     @State private var foldedLikeLaptop = false
     @State private var keyboardRaisedAtFold: Int?
-    /// The last screenshot, shown in the corner for a few seconds.
-    @State private var screenshot: Screenshot?
-    /// The one whose share sheet is up.
-    @State private var sharing: Screenshot?
-    /// The display's white flash as a screenshot is taken.
-    @State private var flash = false
-
-    /// The VM's screen, or its console.
-    enum Showing: Hashable {
-        case display
-        case console
-    }
     /// Debug builds pretending JIT is on have no code region to run in: they
     /// walk through a pretend boot instead.
     @State private var pretendRunning = false
@@ -68,16 +45,6 @@ struct MachineScreen: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // On the display the keyboard covers the VM's screen rather
-                // than shrinking it: a smaller view would offer the guest a new
-                // desktop size, which it keeps once the keyboard goes. The
-                // display moves its picture clear of the keyboard itself
-                // (DisplayView). The console makes room for it, so the line
-                // being typed stays in sight.
-                .ignoresSafeArea(.keyboard, edges: showing == .display ? .all : [])
-                .overlay(alignment: thumbnailOnTrailing ? .bottomTrailing : .bottomLeading) {
-                    if let screenshot { thumbnail(screenshot) }
-                }
                 .overlay {
                     if isFullScreen { menuButton }
                 }
@@ -95,33 +62,15 @@ struct MachineScreen: View {
                 } message: {
                     Text("Anything not saved in \(machine.name) is lost.")
                 }
-                .sheet(item: $sharing) { shot in
-                    ShareSheet(items: [shot.file])
-                        .presentationDetents([.medium, .large])
-                        .ignoresSafeArea()
-                }
-                .sensoryFeedback(.impact(weight: .light), trigger: screenshot?.id)
         }
-        // A connected display shows the VM's screen while this is up, the
-        // console included (ExternalDisplay).
-        .background { ExternalDisplayRegistration(bridge: runner.display) }
         .preferredColorScheme(.dark)
         // A VM that stopped, from here or by its guest shutting down, goes
         // back to Home. One that failed stays, to say what went wrong. One
-        // whose guest restarted starts again here (MachineRunner), its desktop
-        // drawn afresh.
-        .onChange(of: runner.phase) { old, phase in
+        // whose guest restarted starts again here (MachineRunner).
+        .onChange(of: runner.phase) { _, phase in
             guard isThisMachine else { return }
-            if case .stopped = phase {
-                dismiss()
-            } else if phase == .starting {
-                // A new boot draws afresh: a restart (from running), or Start
-                // Again after a failure, which isn't a restart.
-                hasPicture = false
-                isRestarting = old == .running
-            }
+            if case .stopped = phase { dismiss() }
         }
-        .onChange(of: hasPicture) { _, has in if has { isRestarting = false } }
         .modifier(FollowsHinge(folds: $folds, isOpen: $isOpen))
         .task(id: jit.isOn) { boot() }
         .sheet(isPresented: Bindable(jit).showingSetup) {
@@ -153,35 +102,15 @@ struct MachineScreen: View {
     /// The system's toolbar, so it goes where iOS puts bars: along the top on
     /// most iPhones, down the side on iPhone Duo's outer display and its inner
     /// one in landscape. Stop (confirmed, since the VM loses whatever its guest
-    /// hasn't saved) or Close comes first, as navigation does; then the switch
-    /// between the VM's screen and its console, and the keyboard. Short of
-    /// room, as down the side with the keyboard up, the keyboard is the last
-    /// to go into the overflow menu: it's the one used all the time. A
-    /// screenshot, used now and then, is always in that menu, as is going
-    /// back to full screen.
+    /// hasn't saved) or Close comes first, as navigation does; the rest is in
+    /// the overflow menu. Going back to full screen is always in it.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         if isRunning {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Stop", systemImage: "stop.fill") { confirmingStop = true }
             }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Toggle("Display", systemImage: "display", isOn: shows(.display))
-                Toggle("Terminal", systemImage: "apple.terminal", isOn: shows(.console))
-            }
-            if showing == .display {
-                if #available(iOS 27.0, *) {
-                    keyboardItem.visibilityPriority(.high)
-                    ToolbarOverflowMenu {
-                        screenshotButton
-                        fullScreenButton
-                    }
-                } else {
-                    keyboardItem
-                    ToolbarItem(placement: .secondaryAction) { screenshotButton }
-                    ToolbarItem(placement: .secondaryAction) { fullScreenButton }
-                }
-            } else if #available(iOS 27.0, *) {
+            if #available(iOS 27.0, *) {
                 ToolbarOverflowMenu { fullScreenButton }
             } else {
                 ToolbarItem(placement: .secondaryAction) { fullScreenButton }
@@ -193,17 +122,6 @@ struct MachineScreen: View {
         }
     }
 
-    private var keyboardItem: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Toggle("Keyboard", systemImage: "keyboard", isOn: $showsKeyboard)
-        }
-    }
-
-    private var screenshotButton: some View {
-        Button("Take Screenshot", systemImage: "camera.viewfinder", action: takeScreenshot)
-            .disabled(!hasPicture)
-    }
-
     private var fullScreenButton: some View {
         Button("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") {
             withAnimation { fullScreen = true }
@@ -212,7 +130,7 @@ struct MachineScreen: View {
 
     /// Full screen's one control, in a corner of the safe area or, with
     /// iPhone Duo folded like a laptop, of the part of it above the fold,
-    /// where the VM's screen is.
+    /// where the console is.
     private var menuButton: some View {
         GeometryReader { proxy in
             let open = Self.aboveFold(in: proxy, after: folds)
@@ -229,72 +147,8 @@ struct MachineScreen: View {
         Button("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left") {
             withAnimation { fullScreen = false }
         }
-        if showing == .display {
-            Button(showsKeyboard ? "Hide Keyboard" : "Show Keyboard",
-                   systemImage: showsKeyboard ? "keyboard.chevron.compact.down" : "keyboard") {
-                showsKeyboard.toggle()
-            }
-            screenshotButton
-            Button("Terminal", systemImage: "apple.terminal") { showing = .console }
-        } else {
-            Button("Desktop", systemImage: "display") { showing = .display }
-        }
         Divider()
         Button("Stop VM", systemImage: "stop.fill", role: .destructive) { confirmingStop = true }
-    }
-
-    /// The display's screen as it is now, into Photos, with a flash over the
-    /// display and the picture in the corner for a few seconds, to share.
-    private func takeScreenshot() {
-        guard let image = runner.display.snapshot() else { return }
-        flash = true
-        Task {
-            try? await Task.sleep(for: .milliseconds(60))
-            withAnimation(.easeOut(duration: 0.4)) { flash = false }
-        }
-        Task {
-            guard var shot = await Screenshot.make(image, of: machine.name) else { return }
-            shot.saved = await shot.saveToPhotos()
-            AppLog.write("screenshot: \(image.width)x\(image.height), \(shot.saved ? "in Photos" : "not in Photos")")
-            withAnimation(.snappy) { screenshot = shot }
-            try? await Task.sleep(for: .seconds(5))
-            if screenshot?.id == shot.id { withAnimation(.snappy) { screenshot = nil } }
-        }
-    }
-
-    /// The last screenshot, small: tapping it shares it.
-    private func thumbnail(_ shot: Screenshot) -> some View {
-        Button {
-            sharing = shot
-            withAnimation(.snappy) { screenshot = nil }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(uiImage: shot.image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 132)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(.white.opacity(0.9), lineWidth: 2)
-                    }
-                    .shadow(radius: 8)
-                Text(shot.saved ? "Saved to Photos" : "Tap to Share")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-        }
-        .buttonStyle(.plain)
-        .padding(16)
-        .transition(.move(edge: thumbnailOnTrailing ? .trailing : .leading).combined(with: .opacity))
-        .accessibilityLabel(shot.saved ? "Screenshot, saved to Photos. Share" : "Screenshot. Share")
-    }
-
-    /// On while `view` shows; turning it on shows it.
-    private func shows(_ view: Showing) -> Binding<Bool> {
-        Binding(get: { showing == view }, set: { if $0 { showing = view } })
     }
 
     @ViewBuilder
@@ -302,21 +156,15 @@ struct MachineScreen: View {
         if !jit.isOn {
             centered { needsJIT }
         } else if jit.region == nil {
-            if !pretendRunning {
-                pretendBoot
-            } else if showing == .display {
-                display
-            } else {
+            if pretendRunning {
                 console
+            } else {
+                pretendBoot
             }
         } else if isThisMachine {
             switch runner.phase {
             case .idle, .starting, .running:
-                if showing == .display {
-                    display
-                } else {
-                    console
-                }
+                console
             case .stopped:
                 // Back to Home (onChange of the phase).
                 Color.black
@@ -331,48 +179,6 @@ struct MachineScreen: View {
             }
         } else {
             centered { ProgressView().controlSize(.large) }
-        }
-    }
-
-    /// The VM's screen. With iPhone Duo folded like a laptop it sits above the
-    /// fold, as wide as the display, and the keyboard, when it's up, below.
-    /// In full screen it goes to every edge of the display, under the camera
-    /// too.
-    private var display: some View {
-        GeometryReader { proxy in
-            let open = Self.aboveFold(in: proxy, after: folds)
-            DisplayView(bridge: runner.display, showsKeyboard: $showsKeyboard,
-                        hasPicture: $hasPicture, openRegion: open,
-                        keysTop: Self.laptopFold(in: proxy, after: folds)?.maxY)
-                .onChange(of: open) { _, open in
-                    foldedLikeLaptop = open != nil
-                    Self.log(open, in: proxy.size)
-                }
-        }
-        // The keyboard covers the desktop rather than resizing it, which the
-        // guest would redo its layout for.
-        .ignoresSafeArea(.keyboard)
-        .modifier(UnderSideBar(isOn: isOpen && machine.isFullWidthInLandscape))
-        // Every region: the keyboard's too, which takes the home indicator's
-        // strip while it's up, so the view keeps its size under it.
-        .ignoresSafeArea(.all, edges: isFullScreen ? .all : [])
-        .overlay {
-            Color.white
-                .opacity(flash ? 0.7 : 0)
-                .ignoresSafeArea(.all, edges: isFullScreen ? .all : [])
-                .allowsHitTesting(false)
-        }
-        .overlay {
-            if !hasPicture {
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.large)
-                    Text(isRestarting ? "Restarting \(machine.name)…" : "Starting the desktop…")
-                        .font(.headline)
-                    Text("The terminal shows the boot.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
         }
     }
 
@@ -398,10 +204,10 @@ struct MachineScreen: View {
     }
 
     /// With iPhone Duo half open like a laptop (the fold across the view),
-    /// the part above the fold, where the VM's screen or console goes, the
-    /// keyboard below. Nil otherwise, including half open like a book: then
-    /// they span the fold, the smaller change. `folds` is read so this is
-    /// asked again each time the hinge moves.
+    /// the part above the fold, where the console goes, the keyboard below.
+    /// Nil otherwise, including half open like a book: then it spans the fold,
+    /// the smaller change. `folds` is read so this is asked again each time the
+    /// hinge moves.
     private static func aboveFold(in proxy: GeometryProxy, after folds: Int) -> CGRect? {
         // With the keyboard up the view may already end above it.
         laptopFold(in: proxy, after: folds).map {
@@ -489,28 +295,15 @@ struct MachineScreen: View {
         }
     }
 
-    /// Debug builds pretending JIT is on: a pretend boot, over the screenshot
-    /// the display then shows as the VM's screen.
+    /// Debug builds pretending JIT is on: a pretend boot, then the console.
     private var pretendBoot: some View {
-        ZStack {
-            MachineScreenshot(machine: machine)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .padding()
-                .opacity(0.3)
-                .blur(radius: 6)
-            VStack(spacing: 12) {
-                ProgressView()
-                    .controlSize(.large)
-                Text("Starting \(machine.name)…")
-                    .font(.headline)
-            }
+        VStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.large)
+            Text("Starting \(machine.name)…")
+                .font(.headline)
         }
-    }
-
-    /// The thumbnail's corner: the bottom-left one, unless full screen's
-    /// button is there.
-    private var thumbnailOnTrailing: Bool {
-        isFullScreen && menuCorner == .bottomLeading
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func boot() {
@@ -520,9 +313,6 @@ struct MachineScreen: View {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 #if DEBUG
-                if let name = machine.screenshot, let image = UIImage(named: name)?.cgImage {
-                    runner.display.pretend(image)
-                }
                 runner.console.pretend("\r\nDebian GNU/Linux 13 debian ttyAMA0\r\n\r\ndebian login: ")
                 #endif
                 withAnimation { pretendRunning = true }
@@ -535,26 +325,14 @@ struct MachineScreen: View {
         store.markStarted(machine)
     }
 
-    /// The screen as it is goes to the VM's card first: what was showing
-    /// when it stopped is its preview on Home.
+    /// The console is the whole VM: nothing else to save before stopping.
     private func stop() {
-        savePreview()
         if pretendRunning {
             pretendRunning = false
             dismiss()
             return
         }
         runner.stop()
-    }
-
-    private func savePreview() {
-        guard let image = runner.display.snapshot() else { return }
-        let machine = machine, store = store
-        Task {
-            if await MachinePreview.save(image, to: GuestFiles(for: machine).preview) {
-                store.previewSaved(machine)
-            }
-        }
     }
 }
 
@@ -593,41 +371,9 @@ private struct HingeReader: ViewModifier {
     }
 }
 
-/// With iPhone Duo open and the bars down the side (its inner display in
-/// landscape), the VM's screen runs on under them to the display's edge, the
-/// bar's buttons over it: the guide allows the full width for a screen that
-/// doesn't scroll. Not when it's closed: the outer display's camera is in
-/// that column.
-private struct UnderSideBar: ViewModifier {
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) {
-            content.modifier(UnderVerticalBar(isOn: isOn))
-        } else {
-            content
-        }
-    }
-}
-
-@available(iOS 27.1, *)
-private struct UnderVerticalBar: ViewModifier {
-    let isOn: Bool
-    @Environment(\.toolbarVerticalEdge) private var verticalEdge
-
-    func body(content: Content) -> some View {
-        content.ignoresSafeArea(.container, edges: edges)
-    }
-
-    private var edges: Edge.Set {
-        guard isOn, let verticalEdge else { return [] }
-        return verticalEdge == .leading ? .leading : .trailing
-    }
-}
-
 /// The VM's name as the title, except where iOS puts the bars down the side,
 /// on iPhone Duo: a title there is a strip of its own across the top, height
-/// the VM's screen and console need more.
+/// the console needs more.
 private struct MachineTitle: ViewModifier {
     let title: String
 

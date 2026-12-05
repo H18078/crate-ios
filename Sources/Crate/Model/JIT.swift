@@ -37,8 +37,6 @@ enum SettingsKey {
     /// isn't in front (SilentAudioKeepAlive). Persisted in UserDefaults by the
     /// switch's @AppStorage, and applied again each launch.
     static let keepRunningInBackground = "background.keepRunning"
-    /// Settings > Graphics: what runs the guests' Vulkan (VulkanDriver).
-    static let vulkanDriver = "gpu.vulkanDriver"
     /// The corner the full-screen VM menu's button was last dragged to
     /// (MachineMenuButton).
     static let menuCorner = "machine.menuCorner"

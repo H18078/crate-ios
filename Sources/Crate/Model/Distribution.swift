@@ -28,7 +28,7 @@ struct Distribution: Identifiable, Hashable {
     let id: String
     let name: String
     let family: OSFamily
-    /// Tints a VM's screenshot area. A system colour, so it has dark and
+    /// Tints a VM's terminal area. A system colour, so it has dark and
     /// increased-contrast variants; not red (destructive actions) or blue (the
     /// accent, which means "tappable"): pink for Debian's red, indigo for
     /// Arch's blue, orange for Ubuntu's, teal for Omarchy.

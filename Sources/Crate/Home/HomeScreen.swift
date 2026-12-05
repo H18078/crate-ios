@@ -146,7 +146,7 @@ struct EmptyHome: View {
         ContentUnavailableView {
             Label("No VMs Yet", systemImage: "shippingbox")
         } description: {
-            Text("Install Debian or Arch Linux to get started. It downloads once, then runs right on this iPhone.")
+            Text("Install a Debian or Ubuntu terminal to get started. It downloads once, then runs right on this iPhone.")
         } actions: {
             Button(action: onInstall) {
                 Label("Install a VM", systemImage: "arrow.down.circle.fill")

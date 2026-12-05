@@ -8,13 +8,14 @@ import Foundation
 /// repository publishes with each release (catalog.json), built and attested
 /// by its GitHub workflow.
 struct CatalogImage: Identifiable, Hashable, Decodable {
-    /// "debian-kde": the distribution, then the desktop.
+    /// "debian-terminal", "ubuntu-terminal": the distribution, then the kind
+    /// of image.
     let id: String
     /// "Debian".
     let name: String
     /// "13", "26.04 LTS", or the date it was built.
     let version: String
-    /// "KDE Plasma".
+    /// "Terminal": the image has no desktop.
     let desktop: String
     /// The kernel command line the image boots with.
     let cmdline: String
@@ -22,12 +23,8 @@ struct CatalogImage: Identifiable, Hashable, Decodable {
     let initrd: File
     let disk: Disk
     /// cloud-init vendor-data for the image, `{{user}}` standing for the
-    /// owner's name: what its desktop needs for them, such as autologin.
+    /// owner's name. The terminal images leave it out.
     let vendorData: String?
-    /// Whether its Vulkan should run on the GPU (Venus): false when the
-    /// image's Mesa can't use it well. Missing, the app decides by the
-    /// image's id (`Machine.venusByDefault`).
-    let venus: Bool?
 
     /// A file in the release, checked against its SHA-256.
     struct File: Hashable, Decodable {
@@ -70,9 +67,7 @@ struct CatalogImage: Identifiable, Hashable, Decodable {
         Machine(distributionID: distributionID, version: version, codename: nil,
                 cpuCount: 4, memoryGB: memoryGB, diskGB: diskGB,
                 diskUsedGB: Double(disk.size) / 1e9,
-                desktop: desktop, display: "1280 × 800",
-                imageID: id, cmdline: cmdline,
-                venus: venus ?? Machine.venusByDefault(imageID: id))
+                imageID: id, cmdline: cmdline)
     }
 }
 
@@ -81,8 +76,9 @@ struct Catalog: Decodable {
     let release: String
     let images: [CatalogImage]
 
-    /// The latest release's catalog.
-    static let url = URL(string: "https://github.com/oneamendez/arm64-desktop-images/releases/latest/download/catalog.json")!
+    /// The latest release's catalog: the headless terminal images this fork of
+    /// crate installs.
+    static let url = URL(string: "https://github.com/H18078/arm64-terminal-images/releases/latest/download/catalog.json")!
 
     static func fetch() async throws -> Catalog {
         var request = URLRequest(url: url)

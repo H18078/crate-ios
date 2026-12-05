@@ -4,9 +4,9 @@
 
 import SwiftUI
 
-/// One installed VM: its screenshot, what it is, how it's configured, and Start.
+/// One installed VM: its terminal, what it is, how it's configured, and Start.
 ///
-/// Tall cards stack the screenshot over the details; a card wider than it is
+/// Tall cards stack the terminal over the details; a card wider than it is
 /// tall (landscape, or the Duo opened flat) puts them side by side.
 struct MachineCard: View {
     let machine: Machine
@@ -21,9 +21,9 @@ struct MachineCard: View {
             if typeSize.isAccessibilitySize {
                 // At the accessibility text sizes the card grows to fit its text
                 // (HomeScreen stops fixing its height): held to 75% of the
-                // screen, the details would crush the screenshot and spill out.
+                // screen, the details would crush the terminal and spill out.
                 VStack(spacing: 14) {
-                    screenshot
+                    terminal
                         .aspectRatio(16 / 10, contentMode: .fit)
                     details(specs: MachineSpecs(machine: machine), wide: false)
                 }
@@ -38,8 +38,8 @@ struct MachineCard: View {
                     in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private var screenshot: some View {
-        MachineScreenshot(machine: machine)
+    private var terminal: some View {
+        TerminalArt(machine: machine)
     }
 
     /// The card at the size HomeScreen gives it.
@@ -50,7 +50,7 @@ struct MachineCard: View {
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                 : AnyLayout(VStackLayout(spacing: 14))
             layout {
-                screenshot
+                terminal
                     .frame(maxWidth: wide ? geometry.size.width * 0.48 : .infinity)
                 if wide {
                     // Landscape on the closed Duo leaves the details about 200 pt,
@@ -70,7 +70,7 @@ struct MachineCard: View {
     }
 
     /// Side by side, Start sits at the bottom of the details column; stacked,
-    /// the screenshot above takes all the spare height instead.
+    /// the terminal above takes all the spare height instead.
     private func details(specs: some View, wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header
@@ -144,7 +144,7 @@ struct MachineCard: View {
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
         } label: {
-            // Monochrome: the card's screenshot is colourful enough, and the
+            // Monochrome: the card's terminal is colourful enough, and the
             // accent colour is kept for Start.
             Image(systemName: "ellipsis")
                 .font(.title3.weight(.semibold))
@@ -160,52 +160,32 @@ struct MachineCard: View {
     }
 }
 
-/// The VM's last screen, or a stand-in before it has one.
-struct MachineScreenshot: View {
+/// The terminal a VM opens into, in its distribution's colour.
+struct TerminalArt: View {
     let machine: Machine
 
-    /// Its screen as it was last stopped (MachinePreview), once there is one.
-    @State private var preview: UIImage?
-
     var body: some View {
-        // The colour sets the size and the image fills it, so a screenshot of any
-        // shape crops to the card instead of resizing it.
         Rectangle()
             .fill(machine.distribution.color.gradient.opacity(0.35))
             .overlay {
-                if let preview {
-                    Image(uiImage: preview)
-                        .resizable()
-                        .scaledToFill()
-                } else if let name = machine.screenshot {
-                    Image(name)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "display")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("No screenshot yet")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                VStack(spacing: 10) {
+                    Image(systemName: "apple.terminal")
+                        .font(.system(size: 40, weight: .light))
+                        .foregroundStyle(.secondary)
+                    Text("\(machine.name) \(machine.versionLabel)")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityLabel("\(machine.name) screenshot")
-            // Again each time a stop saves a new one.
-            .task(id: machine.previewDate) {
-                guard machine.previewDate != nil else { return }
-                preview = await MachinePreview.load(GuestFiles(for: machine).preview)
-            }
+            .accessibilityLabel("\(machine.name) terminal")
     }
 }
 
 /// The VM's configuration as a grid of small tiles.
 struct MachineSpecs: View {
     let machine: Machine
-    /// One row is CPUs, memory and disk; two add desktop, display and last used.
+    /// One row is CPUs, memory and disk; two add last used.
     var rows = 2
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -224,8 +204,6 @@ struct MachineSpecs: View {
             SpecTile(title: "Disk", systemImage: "internaldrive",
                      value: "\(machine.diskUsedGB.formatted(.number.precision(.fractionLength(1)))) of \(machine.diskGB) GB")
             if rows > 1 {
-                SpecTile(title: "Desktop", systemImage: "macwindow", value: machine.desktop)
-                SpecTile(title: "Display", systemImage: "display", value: machine.display)
                 SpecTile(title: "Last used", systemImage: "clock", value: Format.relative(machine.lastStarted))
             }
         }
@@ -237,7 +215,7 @@ struct MachineSpecLine: View {
     let machine: Machine
 
     var body: some View {
-        Text("\(Image(systemName: "cpu")) \(machine.cpuCount)   \(Image(systemName: "memorychip")) \(machine.memoryGB) GB   \(Image(systemName: "internaldrive")) \(machine.diskGB) GB   \(Image(systemName: "macwindow")) \(machine.desktop)")
+        Text("\(Image(systemName: "cpu")) \(machine.cpuCount)   \(Image(systemName: "memorychip")) \(machine.memoryGB) GB   \(Image(systemName: "internaldrive")) \(machine.diskGB) GB")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .lineLimit(2)

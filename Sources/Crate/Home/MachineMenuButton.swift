@@ -6,7 +6,7 @@ import SwiftUI
 
 /// The one control on a VM's screen in full screen: a round button in a
 /// corner of `area` whose menu has what the bar has. A drag moves it to
-/// another corner, out of the way of what the guest's desktop has there; the
+/// another corner, out of the way of what the console has there; the
 /// corner it's left in is kept for every VM.
 struct MachineMenuButton<Items: View>: View {
     /// Where it goes: the safe area, or the part of it above the fold.

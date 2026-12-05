@@ -51,12 +51,6 @@ final class MachineStore {
         GuestFiles(for: machine).remove()
     }
 
-    /// Its card's preview was saved: the card loads it again.
-    func previewSaved(_ machine: Machine) {
-        guard let index = machines.firstIndex(where: { $0.id == machine.id }) else { return }
-        machines[index].previewDate = .now
-    }
-
     func markStarted(_ machine: Machine) {
         guard let index = machines.firstIndex(where: { $0.id == machine.id }) else { return }
         machines[index].lastStarted = .now
