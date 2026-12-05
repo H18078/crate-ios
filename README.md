@@ -6,15 +6,15 @@
 
 <p align="center"><b>C</b>ompact <b>R</b>untime for <b>A</b>rm64 <b>T</b>ranslation and <b>E</b>mulation</p>
 
-<p align="center">Full Linux distributions, desktop and all, running in virtual machines on your iPhone and iPad, entirely on the device.</p>
+<p align="center">Headless Debian and Ubuntu terminals, running in virtual machines on your iPhone and iPad, entirely on the device.</p>
+
+<blockquote>
+<p><b>This fork is terminal-only.</b> It removes crate's desktop display stack (virglrenderer, ANGLE, MoltenVK, Venus, external displays and screenshots) and installs the headless images from <a href="https://github.com/H18078/arm64-terminal-images">arm64-terminal-images</a>. Sections below that describe desktops, GPUs or screenshots are upstream crate's, kept for reference.</p>
+</blockquote>
 
 <p align="center"><b><a href="https://oneamendez.github.io/crate/">crate's website</a></b>: videos of it running, the install guide, guides, FAQ and gallery.</p>
 
-<p align="center">
-  <img src="docs/media/desktop.png" width="80%" alt="Ubuntu's GNOME desktop with a terminal open, landscape on an iPhone Duo">
-</p>
-
-<p align="center"><i>Ubuntu with GNOME, landscape on an iPhone Duo.</i></p>
+<p align="center"><i>A serial console on the iPhone, with apt and a full Linux userland behind it.</i></p>
 
 ## Why crate
 
@@ -22,8 +22,8 @@
   the whole operating system runs on the iPhone, works offline, and your files
   stay on it.
 - **Real distributions.** Stock arm64 Linux with its own package manager, so
-  the software you'd run on an Arm laptop or server installs as it is: a
-  browser, developer tools, coding agents like Claude Code, CAD apps.
+  the software you'd run on an Arm laptop or server installs as it is:
+  developer tools, language runtimes, coding agents like Claude Code.
 - **Built for speed.** We built crate to be fast, from the engine up. The
   [crate engine](https://github.com/oneamendez/crate) is written from scratch
   in Rust: an arm64-to-arm64 translator that copies most guest instructions
@@ -31,42 +31,37 @@
   Mac, a benchmark pass that takes QEMU's TCG 130.5 s takes crate 24.5 s; the
   rest of the timings, the iPhone's included, are in the engine's
   [benchmarks](https://github.com/oneamendez/crate#benchmarks).
-- **GPU-accelerated.** The guest's OpenGL runs on the iPhone's GPU, through
-  virglrenderer, ANGLE and MoltenVK: desktops composite in hardware, and 3D
-  apps render on it.
-- **Made for the phone.** Touch is a tablet, a key row above the keyboard adds
-  Esc, Ctrl, Super, Tab, function keys and arrows, the desktop follows the
-  phone as it turns or folds, and iPhone Duo gets layouts of its own.
+- **A terminal, not a desktop.** The VM's whole interface is its serial
+  console: no display server, no GPU stack, no screenshots. It boots to a
+  login prompt, and everything else is the Linux you already know.
+- **Made for the phone.** The console follows the keyboard, iPhone Duo folds
+  into a laptop layout with its key row below the fold, and a hardware
+  keyboard works too.
 
 ## What it runs
 
-Linux comes first. From the Install tab, each with an account of your own:
+Headless images, each with an account of your own:
 
-| Distribution | Desktop |
+| Distribution | Version |
 |---|---|
-| Ubuntu 26.04 LTS | GNOME, the heaviest of them, and it runs |
-| Debian 13 | KDE Plasma or Xfce |
-| Arch Linux ARM | KDE Plasma or Xfce |
+| Debian | 13 (trixie) |
+| Ubuntu | 26.04 LTS |
+| Ubuntu | 24.04 LTS |
 
-Coming soon: Omarchy with Hyprland (it runs, with bugs left to fix), custom
-Linux images of your own, and other operating systems.
+More images can be added to the
+[arm64-terminal-images](https://github.com/H18078/arm64-terminal-images)
+catalog without changing crate.
 
 ## Features
 
-- Ubuntu, Debian and Arch Linux ARM from a catalog, each with an account of your own
+- Debian 13 and Ubuntu 26.04/24.04 headless images from a catalog, each with
+  an account of your own
 - A disk size of your choice at install, and a memory limit you can change later
-- GPU-accelerated desktops: the guest's OpenGL runs on the iPhone's GPU
-- Vulkan on the GPU too, through Venus on KosmicKrisp (A14 or M1 and later):
-  games and Blender run on it, and their frames go straight to the desktop
-  ([installing Blender](https://oneamendez.github.io/crate/guides/blender/))
-- Touch as a tablet, a hardware keyboard, or the on-screen one with a key row
-  for Esc, Ctrl, Super, Tab, function keys and arrows
-- Supports a mouse or trackpad on iPad: wheel scrolling, right and middle click
-- An external monitor as the VM's screen, at the monitor's resolution, with the
-  iPhone or iPad as its trackpad (GNOME may need its resolution set by hand; see
-  [Known issues](#known-issues))
+- A serial console (ttyAMA0) as the VM's whole interface, with apt and sudo
+  inside
+- The on-screen keyboard with a key row for Esc, Ctrl, Super, Tab, function
+  keys and arrows
 - iPhone Duo layouts that follow the fold
-- The VM's serial console, a tab away from its desktop
 - JIT from crate's built-in StikJIT, or from StikDebug
 - Keep Running in Background: crate plays silence so iOS doesn't suspend it,
   and a VM keeps running after you switch apps or lock the screen
