@@ -32,6 +32,9 @@ final class MachineRunner {
     private(set) var machineID: Machine.ID?
     let console = ConsoleBridge()
     let display = DisplayBridge()
+    /// The guest's agent port: runs programs and brings back their output,
+    /// without a terminal in between.
+    let agent = AgentChannel()
     private var machine: OpaquePointer?
     /// What the VM was started from, to start it again when its guest
     /// restarts (`stopped`).
@@ -92,6 +95,7 @@ final class MachineRunner {
             // typing go through the bridges.
             console.detach()
             display.detach()
+            agent.detach()
             crate_machine_free(old)
             machine = nil
         }
@@ -119,10 +123,12 @@ final class MachineRunner {
                      + "code \(region.size >> 20) MiB; \(settings.commandLine)")
         let console = self.console
         let display = self.display
+        let agent = self.agent
         let context = Unmanaged.passUnretained(self).toOpaque()
         Task.detached(priority: .userInitiated) {
             let started = Date.now
-            let result = Self.create(settings, region: region, console: console, display: display, context: context)
+            let result = Self.create(settings, region: region, console: console, display: display,
+                                     agent: agent, context: context)
             await MainActor.run {
                 switch result {
                 case .success(let made) where self.stopRequested:
@@ -135,6 +141,7 @@ final class MachineRunner {
                     self.machine = made
                     console.attach(machine: made)
                     display.attach(machine: made)
+                    agent.attach(machine: made)
                     if crate_machine_start(made) == CRATE_OK {
                         AppLog.write(String(format: "vm: running, created in %.2f s", Date.now.timeIntervalSince(started)))
                         self.phase = .running
@@ -278,6 +285,7 @@ final class MachineRunner {
 
     nonisolated private static func create(_ settings: Settings, region: crate_code_region,
                                            console: ConsoleBridge, display: DisplayBridge,
+                                           agent: AgentChannel,
                                            context: UnsafeMutableRawPointer) -> Created {
         guard let config = crate_config_new("virt") else { return .failure("crate doesn't know the virt board.") }
         defer { crate_config_free(config) }
@@ -305,6 +313,25 @@ final class MachineRunner {
                 var callbacks = console.callbacks
                 var index: UInt32 = 0
                 return check(crate_config_add_console(config, CRATE_CONSOLE_SERIAL, &callbacks, &index), "the console")
+            },
+            {
+                // The agent's channel: a virtio console with one port of its
+                // own. Port 0 of it is hvc0 and carries nothing here; the
+                // console's callbacks are NULL.
+                var index: UInt32 = 0
+                if let failure = check(crate_config_add_console(config, CRATE_CONSOLE_VIRTIO, nil, &index),
+                                       "the agent's console") {
+                    return failure
+                }
+                var callbacks = agent.callbacks
+                var port: UInt32 = 0
+                if let failure = check(crate_config_add_console_port(config, index, AgentChannel.name,
+                                                                    &callbacks, &port),
+                                       "the agent's port") {
+                    return failure
+                }
+                agent.assign(console: index, port: port)
+                return nil
             },
             {
                 var callbacks = display.callbacks
@@ -349,6 +376,7 @@ final class MachineRunner {
         #endif
         console.detach()
         display.detach()
+        agent.detach()
         // Its memory goes back now rather than when the next VM starts: the
         // guest's RAM counts against crate's limit, which an install
         // meanwhile needs.
