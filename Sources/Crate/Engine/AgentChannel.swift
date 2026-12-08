@@ -255,7 +255,7 @@ final class AgentChannel: @unchecked Sendable {
         return out
     }
 
-    private static func execFrame(id: UInt32, argv: [String], cwd: String,
+    static func execFrame(id: UInt32, argv: [String], cwd: String,
                                   mergeStderr: Bool) -> [UInt8] {
         var payload = [UInt8]()
         append(id, to: &payload)
@@ -270,14 +270,14 @@ final class AgentChannel: @unchecked Sendable {
         return frame(kExec, payload)
     }
 
-    private static func stdinFrame(id: UInt32, bytes: [UInt8]) -> [UInt8] {
+    static func stdinFrame(id: UInt32, bytes: [UInt8]) -> [UInt8] {
         var payload = [UInt8]()
         append(id, to: &payload)
         payload.append(contentsOf: bytes)
         return frame(kStdin, payload)
     }
 
-    private static func cancelFrame(id: UInt32, signal: UInt8) -> [UInt8] {
+    static func cancelFrame(id: UInt32, signal: UInt8) -> [UInt8] {
         var payload = [UInt8]()
         append(id, to: &payload)
         payload.append(signal)

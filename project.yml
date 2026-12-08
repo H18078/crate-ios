@@ -210,3 +210,43 @@ targets:
         CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]: NO
         CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]: NO
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+
+  # Logic tests, on the simulator: the frame codec the agent port speaks, the
+  # rules a user's name and hostname must follow. iOS CI runs these; a Mac with
+  # Xcode runs the same scheme.
+  CrateTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/CrateTests
+    dependencies:
+      - target: Crate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Crate.app/Crate
+        BUNDLE_LOADER: $(TEST_HOST)
+        CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]: NO
+        CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]: NO
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+
+schemes:
+  Crate:
+    build:
+      targets:
+        Crate: all
+        CrateTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CrateTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

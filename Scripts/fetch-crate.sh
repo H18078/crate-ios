@@ -4,7 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Fetch crate, the VM engine, as Frameworks/Crate.xcframework: the release of
-# github.com/oneamendez/crate pinned below, checked against its SHA-256, so
+# github.com/H18078/crate pinned below, checked against its SHA-256, so
 # moving to another engine is a commit here. Imported in Swift as `CrateEngine`.
 # Scripts/build-crate.sh builds it from a checkout instead, for changing crate.
 #
@@ -16,8 +16,8 @@
 # hash, to try a build before it's released.
 set -euo pipefail
 
-VERSION=v0.2.0
-SHA256=b6dcd06a87a63de3d16eb6d0f02e70140e0ea26c16b7b19e8f6852fde514c519
+VERSION=v0.3.0
+SHA256=26adafbf8c56a491f0dcb40ebc56a585e0dde5f59335b7ddc3bd3e24fc1caf8d
 SHA256="${CRATE_SHA256:-$SHA256}"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,12 +35,12 @@ if [ -n "${CRATE_ZIP:-}" ]; then
     VERSION="$(basename "$CRATE_ZIP")"
 else
     curl --fail --location --silent --show-error --output "$WORK/Crate.xcframework.zip" \
-        "https://github.com/oneamendez/crate/releases/download/$VERSION/Crate.xcframework.zip"
+        "https://github.com/H18078/crate/releases/download/$VERSION/Crate.xcframework.zip"
 fi
 echo "$SHA256  $WORK/Crate.xcframework.zip" | shasum -a 256 --check --quiet
 if [ "${VERIFY_ATTESTATION:-}" = 1 ]; then
     gh attestation verify "$WORK/Crate.xcframework.zip" --repo oneamendez/crate \
-        --signer-workflow oneamendez/crate/.github/workflows/release.yml >/dev/null
+        --signer-workflow H18078/crate/.github/workflows/release.yml >/dev/null
     echo "crate $VERSION: attested by crate's release workflow"
 fi
 mkdir "$WORK/out"
