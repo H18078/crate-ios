@@ -18,12 +18,12 @@ icon_path: Resources/AppIcon.icon
 # XcodeGen 之前先取框架：project.yml 里的 framework 依赖要在生成时存在。
 generate_command: ./Scripts/ci-prepare.sh && xcodegen generate
 
-# What macos-26-arm64 offers: the newest installed Xcode is 26.6 (27.2 isn't on
-# the runner image yet), with iOS 26.6 and the iPhone 17 family.
+# What macos-26-arm64 offers: Xcode 26.6 (27.2 isn't on the image yet), and for
+# the iPhone 17 Pro the newest runtime installed is iOS 26.5.
 toolchain:
   xcode: '26.6'
   simulator: iPhone 17 Pro
-  ios: '26.6'
+  ios: '26.5'
 
 build_test:
   # 刚接入，只有一份逻辑测试，不拆快线慢线：每次跑 scheme 的全部测试。
