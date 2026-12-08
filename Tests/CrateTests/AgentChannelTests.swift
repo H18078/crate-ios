@@ -50,9 +50,11 @@ final class AgentChannelTests: XCTestCase {
         XCTAssertEqual(payload(frame), [1, 0, 0, 0, 9])
     }
 
-    func testAFrameOfNoPayloadStillHasAHeader() {
+    func testAStdinFrameOfNoBytesStillNamesItsJob() {
+        // The job's number is part of every stdin frame, so even an empty one
+        // is the header, four bytes of job, and nothing else.
         let frame = AgentChannel.stdinFrame(id: 0, bytes: [])
-        XCTAssertEqual(frame.count, 5)
+        XCTAssertEqual(frame.count, 9)
         XCTAssertEqual(payload(frame), [0, 0, 0, 0])
     }
 }
