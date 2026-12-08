@@ -18,12 +18,13 @@ icon_path: Resources/AppIcon.icon
 # XcodeGen 之前先取框架：project.yml 里的 framework 依赖要在生成时存在。
 generate_command: ./Scripts/ci-prepare.sh && xcodegen generate
 
-# What macos-26-arm64 offers: Xcode 26.6 (27.2 isn't on the image yet), and for
-# the iPhone 17 Pro the newest runtime installed is iOS 26.5.
+# Xcode 27.2 comes on the `xcode-27` runner image (macOS 27.0.1) with iOS 27.2
+# and the iPhone 18 family; ios-ci-workflows' config picks that image from the
+# Xcode version, so this is all it takes.
 toolchain:
-  xcode: '26.6'
-  simulator: iPhone 17 Pro
-  ios: '26.5'
+  xcode: '27.2'
+  simulator: iPhone 18 Pro
+  ios: '27.2'
 
 build_test:
   # 刚接入，只有一份逻辑测试，不拆快线慢线：每次跑 scheme 的全部测试。
