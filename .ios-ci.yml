@@ -8,7 +8,7 @@
 workdir: .
 project: Crate.xcodeproj
 scheme: Crate
-bundle_id: com.amendez.crate
+bundle_id: com.crate.agent
 display_name: crate
 
 # 图标是 .icon 包，图层由脚本同步；CI 只构建，不需要预览图。
