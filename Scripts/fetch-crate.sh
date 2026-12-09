@@ -39,7 +39,7 @@ else
 fi
 echo "$SHA256  $WORK/Crate.xcframework.zip" | shasum -a 256 --check --quiet
 if [ "${VERIFY_ATTESTATION:-}" = 1 ]; then
-    gh attestation verify "$WORK/Crate.xcframework.zip" --repo oneamendez/crate \
+    gh attestation verify "$WORK/Crate.xcframework.zip" --repo H18078/crate \
         --signer-workflow H18078/crate/.github/workflows/release.yml >/dev/null
     echo "crate $VERSION: attested by crate's release workflow"
 fi
