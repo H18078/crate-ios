@@ -94,7 +94,7 @@ final class CrateJITHelper: NSObject, NSExtensionRequestHandling {
     }
 
     /// Shared with crate's JITSession.attachingNotice.
-    private static let attachingNotice = "com.amendez.crate.jit.attaching"
+    private static let attachingNotice = "com.crate.agent.jit.attaching"
 
     private static func prepare(_ request: [AnyHashable: Any], log: @escaping (String) -> Void) throws -> String {
         #if canImport(StikJIT)

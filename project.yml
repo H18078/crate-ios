@@ -1,6 +1,6 @@
 name: Crate
 options:
-  bundleIdPrefix: com.amendez
+  bundleIdPrefix: com.crate
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
@@ -65,7 +65,7 @@ targets:
           - localdevvpn
         # LocalDevVPN comes back to crate:// once it has connected.
         CFBundleURLTypes:
-          - CFBundleURLName: com.amendez.crate
+          - CFBundleURLName: com.crate.agent
             CFBundleURLSchemes:
               - crate
         # Picture in Picture, which floats the pairing code over Settings and
@@ -96,7 +96,7 @@ targets:
         com.apple.developer.kernel.extended-virtual-addressing: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate
+        PRODUCT_BUNDLE_IDENTIFIER: com.crate.agent
         DEVELOPMENT_TEAM: L29MY952CB
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
@@ -157,7 +157,7 @@ targets:
             codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DEST/StikJIT.framework"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate.jithelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.crate.agent.jithelper
         DEVELOPMENT_TEAM: L29MY952CB
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
@@ -186,7 +186,7 @@ targets:
       - target: Crate
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.crate.agent.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Crate.app/Crate

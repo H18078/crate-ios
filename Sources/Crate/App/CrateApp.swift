@@ -32,6 +32,7 @@ struct CrateApp: App {
                 .environment(jit)
                 .environment(runner)
                 .environment(installer)
+                .task { CrateRuntime.attach(store: store, jit: jit, runner: runner) }
         }
     }
 }

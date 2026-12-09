@@ -94,7 +94,7 @@ final class JITSession {
     }
 
     /// Posted by the built-in helper (CrateJITHelper) just before it attaches.
-    nonisolated static let attachingNotice = "com.amendez.crate.jit.attaching"
+    nonisolated static let attachingNotice = "com.crate.agent.jit.attaching"
 
     /// The helper is about to attach: the overlay goes up now, and stays
     /// through the authorizing that follows (`check`). If neither comes, as
