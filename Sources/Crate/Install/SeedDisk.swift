@@ -43,6 +43,17 @@ struct SeedDisk {
             passwd: "\(SHA512Crypt.hash(password))"
         ssh_pwauth: true
         timezone: \(timeZone)
+        # The app's screen is this console, and its account is the one above:
+        # no password to type to get to a shell.
+        write_files:
+          - path: /etc/systemd/system/serial-getty@ttyAMA0.service.d/autologin.conf
+            permissions: '644'
+            content: |
+              [Service]
+              ExecStart=
+              ExecStart=-/sbin/agetty --autologin \(user) --noclear %I 115200 xterm-256color
+        runcmd:
+          - systemctl daemon-reload
 
         """
     }

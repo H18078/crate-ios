@@ -15,3 +15,6 @@
 - 构建前必须先备好框架：`Scripts/ci-prepare.sh`（CI 里由 `.ios-ci.yml` 的 `generate_command` 调用）。缺 GPU 框架时 VM 降级为 2D，构建仍通过；缺 StikJIT 直接失败。
 - 引擎 `Crate.xcframework` 来自 crate 的 release，由 `Scripts/fetch-crate.sh` 钉住版本和 SHA-256；引擎的 C API 变了要同时改这里。
 - 客户机侧的 agent（`guest/crate-agent.c`，在 crate 引擎仓库）由 `Scripts/build-agent.sh` 交叉编译，不进 App 的构建。
+- 这是一个终端 App：没有桌面、没有显示设备、没有 virtio 键盘/平板。唯一的界面是 `TerminalScreen`（串口控制台），用的是 guest 的 `ttyAMA0`。
+- 镜像只有一个源：`https://github.com/H18078/arm64-images` 的 `catalog.json`（`debian-minimal`，无桌面）。改镜像地址只改 `CatalogImage.swift` 的 `Catalog.url`。
+- GPU 框架（virglrenderer、ANGLE、MoltenVK、KosmicKrisp）不再嵌入，构建不再需要 `Frameworks/GPU`；`Scripts/fetch-frameworks.sh` 仍会取它们，可以按需裁掉。

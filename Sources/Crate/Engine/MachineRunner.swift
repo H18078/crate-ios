@@ -13,8 +13,8 @@ import Observation
 /// code runs from the region JITSession claimed at launch: crate never asks a
 /// debugger for memory itself. The console is the serial port (ttyAMA0), which
 /// shows the kernel from its first line; ConsoleBridge carries it to the
-/// screen. The display is a virtio GPU the guest draws on in software (2D), with
-/// a virtio keyboard and tablet; DisplayBridge carries frames out and input in.
+/// screen is the guest's serial console; the agent port carries a program's
+/// output back without a terminal in between.
 /// The network is user-mode, through libslirp (Scripts/build-slirp.sh): the
 /// guest gets 10.0.2.15 by DHCP and reaches the internet through crate.
 @MainActor @Observable
@@ -31,7 +31,6 @@ final class MachineRunner {
     /// The VM this runner is running, or last ran.
     private(set) var machineID: Machine.ID?
     let console = ConsoleBridge()
-    let display = DisplayBridge()
     /// The guest's agent port: runs programs and brings back their output,
     /// without a terminal in between.
     let agent = AgentChannel()
@@ -52,9 +51,6 @@ final class MachineRunner {
     private var stopRequested = false
     /// crate's memory in the log while the VM runs.
     private let memoryLog = MemoryLog()
-    #if DEBUG
-    private let debugHooks = DebugHooks()
-    #endif
 
     init() {
         crate_set_log_callback({ _, level, message in
@@ -94,13 +90,12 @@ final class MachineRunner {
             // Nothing may reach it once it's freed: the screen's touches and
             // typing go through the bridges.
             console.detach()
-            display.detach()
             agent.detach()
             crate_machine_free(old)
             machine = nil
         }
         // Set before the checks, so a VM that can't start shows why on its
-        // screen (MachineScreen shows this runner's phase only for its VM).
+        // screen (TerminalScreen shows this runner's phase only for its VM).
         machineID = vm.id
         let files = GuestFiles(for: vm)
         if !files.missing.isEmpty {
@@ -117,17 +112,15 @@ final class MachineRunner {
         current = (vm, region)
         startedAt = .now
         if !restart { console.reset() }
-        display.reset()
-        let settings = Settings(vm: vm, files: files, display: display)
+        let settings = Settings(vm: vm, files: files)
         AppLog.write("vm: starting \(vm.name): \(settings.cpus) CPUs, \(settings.memoryMiB) MiB, "
                      + "code \(region.size >> 20) MiB; \(settings.commandLine)")
         let console = self.console
-        let display = self.display
         let agent = self.agent
         let context = Unmanaged.passUnretained(self).toOpaque()
         Task.detached(priority: .userInitiated) {
             let started = Date.now
-            let result = Self.create(settings, region: region, console: console, display: display,
+            let result = Self.create(settings, region: region, console: console,
                                      agent: agent, context: context)
             await MainActor.run {
                 switch result {
@@ -140,21 +133,16 @@ final class MachineRunner {
                 case .success(let made):
                     self.machine = made
                     console.attach(machine: made)
-                    display.attach(machine: made)
                     agent.attach(machine: made)
                     if crate_machine_start(made) == CRATE_OK {
                         AppLog.write(String(format: "vm: running, created in %.2f s", Date.now.timeIntervalSince(started)))
                         self.phase = .running
                         self.memoryLog.start()
-                        #if DEBUG
-                        self.debugHooks.start(console: console, display: display)
-                        #endif
                     } else {
                         let error = String(cString: crate_last_error())
                         // Made but not started: let go of it now, before
                         // anything on the screen can reach it.
                         console.detach()
-                        display.detach()
                         crate_machine_free(made)
                         self.machine = nil
                         self.phase = .failed("crate couldn't start the VM: \(error).")
@@ -200,10 +188,8 @@ final class MachineRunner {
         /// The first-boot settings, when the VM was installed with them.
         let seed: String?
         let commandLine: String
-        let displayModes: [crate_display_mode]
-        let gpu: crate_gpu
 
-        init(vm: Machine, files: GuestFiles, display: DisplayBridge) {
+        init(vm: Machine, files: GuestFiles) {
             // A core left for the app and iOS.
             cpus = max(1, min(vm.cpuCount, ProcessInfo.processInfo.activeProcessorCount - 1))
             memoryMiB = Self.memory(askedGB: vm.memoryGB)
@@ -212,24 +198,6 @@ final class MachineRunner {
             disk = files.disk.path
             seed = FileManager.default.fileExists(atPath: files.seed.path) ? files.seed.path : nil
             commandLine = vm.cmdline ?? Self.commandLine
-            displayModes = display.modes(after: Self.modes(preferring: vm.display))
-            gpu = Self.gpu(venus: vm.usesVenus)
-        }
-
-        /// The VM's own display size first ("1280 × 800"), then a few others
-        /// the guest can change to: what it's offered after the size that fits
-        /// the screen (DisplayBridge.fit), or instead of it before the screen
-        /// has been laid out. Not 800 × 600, which aTerm's guest image asks
-        /// for at every start: offered, it would win over the screen's size.
-        static func modes(preferring display: String) -> [crate_display_mode] {
-            let numbers = display.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-            var sizes = [(1280, 800), (1024, 768), (1920, 1200)]
-            if numbers.count == 2 {
-                let preferred = (numbers[0], numbers[1])
-                sizes.removeAll { $0 == preferred }
-                sizes.insert(preferred, at: 0)
-            }
-            return sizes.map { crate_display_mode(width: UInt32($0.0), height: UInt32($0.1)) }
         }
 
         /// What the VM asked for, unless that wouldn't fit beside the app in
@@ -261,21 +229,6 @@ final class MachineRunner {
             "getty@tty4.service", "getty@tty5.service", "getty@tty6.service",
         ].map { "systemd.mask=\($0)" }).joined(separator: " ")
 
-        /// 3D on an iPhone, where the app embeds virglrenderer, ANGLE and
-        /// MoltenVK (Scripts/build-virgl.sh and the rest): the guest's OpenGL
-        /// through virgl, and its Vulkan through Venus unless the VM has it
-        /// off. crate falls back to virgl alone if Venus doesn't start, and to
-        /// 2D if virgl doesn't, saying so in the log. The Simulator has none
-        /// of them. The launch argument `--gpu=virgl` leaves Venus out for
-        /// every VM, to compare the two.
-        static func gpu(venus: Bool) -> crate_gpu {
-            #if targetEnvironment(simulator)
-            CRATE_GPU_2D
-            #else
-            venus && !ProcessInfo.processInfo.arguments.contains("--gpu=virgl")
-                ? CRATE_GPU_VENUS : CRATE_GPU_VIRGL
-            #endif
-        }
     }
 
     private enum Created {
@@ -284,7 +237,7 @@ final class MachineRunner {
     }
 
     nonisolated private static func create(_ settings: Settings, region: crate_code_region,
-                                           console: ConsoleBridge, display: DisplayBridge,
+                                           console: ConsoleBridge,
                                            agent: AgentChannel,
                                            context: UnsafeMutableRawPointer) -> Created {
         guard let config = crate_config_new("virt") else { return .failure("crate doesn't know the virt board.") }
@@ -334,16 +287,6 @@ final class MachineRunner {
                 return nil
             },
             {
-                var callbacks = display.callbacks
-                var index: UInt32 = 0
-                if let failure = check(crate_config_add_display(config, settings.gpu, &callbacks, &index), "the display") {
-                    return failure
-                }
-                let modes = settings.displayModes
-                return check(crate_config_set_display_modes(config, index, modes, modes.count), "the display's sizes")
-            },
-            { check(crate_config_add_input(config, CRATE_INPUT_KEYBOARD | CRATE_INPUT_TABLET), "the keyboard and tablet") },
-            {
                 check(crate_config_set_state_callback(config, { context, state, reason in
                     guard let context, state == CRATE_STATE_STOPPED else { return }
                     let runner = Unmanaged<MachineRunner>.fromOpaque(context).takeUnretainedValue()
@@ -371,11 +314,7 @@ final class MachineRunner {
         }
         AppLog.write("vm: \(text)")
         memoryLog.stop()
-        #if DEBUG
-        debugHooks.stop()
-        #endif
         console.detach()
-        display.detach()
         agent.detach()
         // Its memory goes back now rather than when the next VM starts: the
         // guest's RAM counts against crate's limit, which an install
