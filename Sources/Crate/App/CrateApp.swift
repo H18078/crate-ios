@@ -27,7 +27,7 @@ struct CrateApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TerminalScreen()
+            LaunchFlow()
                 .environment(store)
                 .environment(jit)
                 .environment(runner)

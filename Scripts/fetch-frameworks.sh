@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Fetch the frameworks the app builds with (idevice, libslirp and GLib, and the
+# Fetch the frameworks the app builds with (idevice, libslirp and GLib; the
 # GPU stack) from the release of this repository pinned below, checked against
 # its SHA-256, instead of building them. Scripts/release-frameworks.sh made it
 # from the build scripts' output; building them yourself gives the same files.
@@ -19,7 +19,9 @@ SHA256=9e842d70ec8d95ef25ae3f9e54428800209c78854cb1b47767f0ecc907ccdea7
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO/Frameworks"
-if [ "$(cat "$DEST/Frameworks.version" 2>/dev/null)" = "$VERSION" ] && [ -d "$DEST/GPU" ]; then
+# No GPU: the VM has no display, so virglrenderer, ANGLE, MoltenVK and
+# KosmicKrisp are left out of Frameworks/ (and so out of the app).
+if [ "$(cat "$DEST/Frameworks.version" 2>/dev/null)" = "$VERSION" ] && [ -f "$DEST/.no-gpu" ]; then
     echo "frameworks $VERSION already in Frameworks/"
     exit 0
 fi
@@ -37,8 +39,10 @@ fi
 ditto -x -k "$WORK/Frameworks.zip" "$WORK/out"
 mkdir -p "$DEST"
 for item in "$WORK"/out/Frameworks/*; do
+    [ "$(basename "$item")" = "GPU" ] && continue
     rm -rf "$DEST/$(basename "$item")"
     mv "$item" "$DEST/"
 done
+: > "$DEST/.no-gpu"
 echo "$VERSION" > "$DEST/Frameworks.version"
 echo "frameworks $VERSION in Frameworks/"
