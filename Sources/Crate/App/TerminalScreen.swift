@@ -15,6 +15,7 @@ struct TerminalScreen: View {
 
     @State private var machine: Machine?
     @State private var started = false
+    @State private var testing = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -29,6 +30,9 @@ struct TerminalScreen: View {
         .onChange(of: jit.state) { startWhenReady() }
         .onChange(of: runner.phase) {
             if !runner.isRunning { started = false }
+        }
+        .sheet(isPresented: $testing) {
+            ToolTestView(agent: runner.agent)
         }
     }
 
@@ -45,15 +49,26 @@ struct TerminalScreen: View {
     }
 
     /// Only what's wrong goes over the console; when it's running and nothing
-    /// is, the screen is the guest's.
+    /// is, the screen is the guest's. The Bash Tool button stays: it runs the
+    /// call the agent will make, without the agent.
     @ViewBuilder
     private var statusLine: some View {
-        if let line = status {
+        if status != nil || runner.isRunning {
             HStack(spacing: 8) {
-                Text(line)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.white)
+                if let line = status {
+                    Text(line)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.white)
+                }
                 Spacer(minLength: 0)
+                if runner.isRunning {
+                    Button("Bash Tool") { testing = true }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
                 if case .failed = runner.phase {
                     Button("Start Again") { startWhenReady() }
                         .font(.caption.weight(.semibold))
@@ -62,7 +77,7 @@ struct TerminalScreen: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.black.opacity(0.55))
+            .background(status == nil ? Color.clear : Color.black.opacity(0.55))
         }
     }
 
