@@ -165,7 +165,7 @@ struct MachineScreenshot: View {
     /// A deterministic block colour for the stand-in: the family's art, in the
     /// same palette every launch, rather than a system-blue placeholder.
     private var placeholder: Tile {
-        let seed = (machine.imageID + machine.distribution.family.title)
+        let seed = ((machine.imageID ?? machine.distributionID) + machine.distribution.family.title)
             .unicodeScalars
             .reduce(0) { $0 + Int($1.value) }
         return theme.color.tile(seed)

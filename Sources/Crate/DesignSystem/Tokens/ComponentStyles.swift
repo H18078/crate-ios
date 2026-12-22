@@ -27,8 +27,8 @@ extension Theme {
                            sounds: true)
     }
 
-    var selectStyle: SelectMenu.Style {
-        SelectMenu.Style(accent: color.surfaceElevated,
+    var selectStyle: SelectMenuStyle {
+        SelectMenuStyle(accent: color.surfaceElevated,
                          onAccent: color.textPrimary,
                          label: color.textPrimary,
                          secondaryLabel: color.textSecondary,
@@ -121,8 +121,8 @@ extension Theme {
                           cornerRadius: radius.md)
     }
 
-    var choiceStyle: ChoiceGroup.Style {
-        ChoiceGroup.Style(accent: color.accent,
+    var choiceStyle: ChoiceGroupStyle {
+        ChoiceGroupStyle(accent: color.accent,
                           check: color.accentOn,
                           control: color.fill,
                           label: color.textPrimary,
