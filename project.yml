@@ -1,6 +1,6 @@
 name: Crate
 options:
-  bundleIdPrefix: com.amendez
+  bundleIdPrefix: com.crate
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
@@ -35,8 +35,8 @@ targets:
         CFBundleDisplayName: crate
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        # The system's grouped background, as Home's, so launch doesn't flash
-        # white before the first screen (HIG: Launching).
+        # crate's themed background, as Home's, so launch doesn't flash a
+        # different color before the first screen (HIG: Launching).
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -72,7 +72,7 @@ targets:
           - localdevvpn
         # LocalDevVPN comes back to crate:// once it has connected.
         CFBundleURLTypes:
-          - CFBundleURLName: com.amendez.crate
+          - CFBundleURLName: com.crate.agent
             CFBundleURLSchemes:
               - crate
         # Picture in Picture, which floats the pairing code over Settings and
@@ -132,7 +132,7 @@ targets:
         com.apple.developer.kernel.extended-virtual-addressing: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate
+        PRODUCT_BUNDLE_IDENTIFIER: com.crate.agent
         DEVELOPMENT_TEAM: L29MY952CB
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
@@ -194,7 +194,7 @@ targets:
             codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DEST/StikJIT.framework"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.amendez.crate.jithelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.crate.agent.jithelper
         DEVELOPMENT_TEAM: L29MY952CB
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development

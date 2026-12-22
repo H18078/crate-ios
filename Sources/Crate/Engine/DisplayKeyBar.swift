@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import SwiftUI
 import UIKit
 
 /// The row of extra keys above the keyboard while typing into the VM's screen:
@@ -238,26 +239,27 @@ final class DisplayKeyBar: UIInputView, UIInputViewAudioFeedback {
 
     // MARK: - Appearance
 
-    /// SwiftTerm's colours, so the two rows look like one: light keys for
-    /// characters, darker ones for keys that do something.
-    private static let keyColor = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(white: 150 / 255, alpha: 1) : .white }
-    private static let darkKeyColor = UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(white: 117 / 255, alpha: 1)
-        : UIColor(red: 180 / 255, green: 184 / 255, blue: 193 / 255, alpha: 1) }
-    private static let labelColor = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+    /// The keyboard's key caps and ink, from crate's tokens, so the row follows
+    /// the app's light and dark appearance.
+    private static var keyColor: UIColor { UIColor(Theme.standard.color.surfaceElevated) }
+    private static var darkKeyColor: UIColor { UIColor(Theme.standard.color.fill) }
+    private static var labelColor: UIColor { UIColor(Theme.standard.color.textPrimary) }
+    private static var selectedColor: UIColor { UIColor(Theme.standard.color.accent) }
+    private static var selectedLabelColor: UIColor { UIColor(Theme.standard.color.accentOn) }
 
     private func makeButton(title: String?, icon: String?, dark: Bool) -> UIButton {
         let button = KeyButton(type: .custom)
         button.restingColor = dark ? Self.darkKeyColor : Self.keyColor
-        button.layer.cornerRadius = 5
+        button.selectedColor = Self.selectedColor
+        button.restingTintColor = Self.labelColor
+        button.selectedTintColor = Self.selectedLabelColor
+        button.layer.cornerRadius = Theme.standard.radius.xs
         button.layer.shadowOffset = CGSize(width: 0, height: 1)
         button.layer.shadowRadius = 0
         button.layer.shadowOpacity = 0.35
         button.setTitleColor(Self.labelColor, for: .normal)
-        button.setTitleColor(Self.labelColor, for: .selected)
+        button.setTitleColor(Self.selectedLabelColor, for: .selected)
         button.titleLabel?.font = .systemFont(ofSize: UIDevice.current.userInterfaceIdiom == .phone ? 14 : 17)
-        button.tintColor = Self.labelColor
         setLabel(button, title: title, icon: icon)
         return button
     }
@@ -277,6 +279,15 @@ private final class KeyButton: UIButton {
     var restingColor: UIColor = .white {
         didSet { refresh() }
     }
+    var selectedColor: UIColor = .systemBlue {
+        didSet { refresh() }
+    }
+    var restingTintColor: UIColor = .label {
+        didSet { refresh() }
+    }
+    var selectedTintColor: UIColor = .white {
+        didSet { refresh() }
+    }
 
     override var isSelected: Bool {
         didSet { refresh() }
@@ -288,9 +299,11 @@ private final class KeyButton: UIButton {
 
     private func refresh() {
         if isSelected {
-            backgroundColor = window?.tintColor ?? .systemBlue
+            backgroundColor = selectedColor
+            tintColor = selectedTintColor
         } else {
             backgroundColor = isHighlighted ? restingColor.withAlphaComponent(0.6) : restingColor
+            tintColor = restingTintColor
         }
     }
 }

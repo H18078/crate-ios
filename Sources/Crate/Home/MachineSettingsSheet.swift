@@ -12,51 +12,72 @@ struct MachineSettingsSheet: View {
     @Environment(MachineStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hasHinge) private var hasHinge
+    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Picker("Memory limit", selection: memoryGB) {
-                        ForEach(memoryChoices, id: \.self) { gb in
-                            Text("\(gb) GB").tag(gb)
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.space.xl) {
+                    HStack(alignment: .top, spacing: theme.space.md) {
+                        ScreenHeader(
+                            eyebrow: "VM settings",
+                            title: machine.name,
+                            subtitle: "Memory, graphics and display"
+                        )
+                        Button("Done") { dismiss() }
+                            .font(theme.type.headline)
+                            .foregroundStyle(theme.color.textPrimary)
+                            .padding(.horizontal, theme.space.lg)
+                            .frame(minHeight: 44)
+                            .glassSurface(.capsule,
+                                          interactive: true,
+                                          style: theme.glassStyle)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    SectionCard("Memory limit",
+                                     systemImage: "memorychip",
+                                     footer: memoryFooter) {
+                        GlassSegments(options: memoryChoices,
+                                      selection: memoryGB,
+                                      height: 44,
+                                      style: theme.segmentsStyle,
+                                      label: { "\($0) GB" })
+                    }
+
+                    SectionCard("Graphics",
+                                     systemImage: "cube.transparent",
+                                     footer: venusFooter) {
+                        LiquidSwitch("Vulkan on the GPU",
+                                     isOn: venus,
+                                     symbol: "cube.transparent",
+                                     style: theme.switchStyle)
+                    }
+
+                    if hasHinge {
+                        SectionCard(
+                            "Display",
+                            systemImage: "rectangle.inset.filled",
+                            footer: "With iPhone Duo open in landscape, the desktop runs under the toolbar to the edge of the screen, the toolbar's buttons over it. Off, it stops beside them."
+                        ) {
+                            LiquidSwitch("Full Width in Landscape",
+                                         isOn: fullWidth,
+                                         symbol: "rectangle.inset.filled",
+                                         style: theme.switchStyle)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                } header: {
-                    Text("Memory Limit")
-                } footer: {
-                    Text(memoryFooter)
                 }
-
-                Section {
-                    Toggle("Vulkan on the GPU", isOn: venus)
-                } header: {
-                    Text("Graphics")
-                } footer: {
-                    Text(venusFooter)
-                }
-
-                if hasHinge {
-                    Section {
-                        Toggle("Full Width in Landscape", isOn: fullWidth)
-                    } header: {
-                        Text("Display")
-                    } footer: {
-                        Text("With iPhone Duo open in landscape, the desktop runs under the toolbar to the edge of the screen, the toolbar's buttons over it. Off, it stops beside them.")
-                    }
-                }
+                .padding(.horizontal, theme.space.margin)
+                .padding(.top, theme.space.lg)
+                .padding(.bottom, theme.space.xxl)
             }
-            .navigationTitle("\(machine.name) Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .background { Backdrop() }
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(theme.radius.xl)
+        .presentationBackground(theme.color.background)
     }
 
     // MARK: - Memory

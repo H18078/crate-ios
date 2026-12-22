@@ -11,7 +11,7 @@
 #     BUNDLE_ID=com.you.crate ./sign-ipa.sh crate-unsigned.ipa                 # writes crate-signed.ipa beside it
 #     BUNDLE_ID=com.you.crate ./sign-ipa.sh crate-unsigned.ipa --install UDID  # and installs it
 #
-# BUNDLE_ID is the app's bundle ID under your team (com.amendez.crate, this
+# BUNDLE_ID is the app's bundle ID under your team (com.crate.agent, this
 # project's, if unset); the JIT helper inside it becomes BUNDLE_ID.jithelper.
 # Each is signed with a development profile from ~/Library: one for its own
 # bundle ID if there is one, otherwise your team's wildcard profile. The team
@@ -25,7 +25,7 @@
 # let a VM use more memory, but crate runs without them.
 set -euo pipefail
 
-BUNDLE_ID="${BUNDLE_ID:-com.amendez.crate}"
+BUNDLE_ID="${BUNDLE_ID:-com.crate.agent}"
 HELPER_ID="$BUNDLE_ID.jithelper"
 MEMORY_ENTITLEMENTS="com.apple.developer.kernel.increased-memory-limit com.apple.developer.kernel.extended-virtual-addressing"
 

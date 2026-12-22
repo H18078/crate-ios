@@ -1,0 +1,9 @@
+{
+  "$schema": "https://swiftpieces.com/schema/config.json",
+  "directory": "Sources/Crate/DesignSystem/Components",
+  "minIOSVersion": "18.0",
+  "registries": {
+    "free": "https://swiftpieces.com/r",
+    "pro": "https://pro.swiftpieces.com/r"
+  }
+}

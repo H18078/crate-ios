@@ -13,30 +13,27 @@ struct MachineMenuButton<Items: View>: View {
     let area: CGRect
     @ViewBuilder let items: () -> Items
 
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SettingsKey.menuCorner) private var corner = MenuCorner.bottomTrailing
     /// How far the finger has moved it. Back to nothing when the drag ends,
     /// or when the system cancels it (Control Center, a call), so it never
     /// stays stuck off its corner.
-    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var offset = CGSize.zero
-    private var isDragging: Bool { offset != .zero }
+    @GestureState(resetTransaction: Transaction(animation: Theme.standard.motion.snappy)) private var offset = CGSize.zero
 
-    /// The button's size, and how far it keeps from the area's edges.
+    /// The button's hit target. Its inset from the area's edges comes from the
+    /// theme's spacing scale.
     private static var size: CGFloat { 44 }
-    private static var margin: CGFloat { 12 }
 
     var body: some View {
         Menu {
             items()
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(theme.type.headline)
+                .foregroundStyle(theme.color.textPrimary)
                 .frame(width: Self.size, height: Self.size)
-                .background {
-                    Circle().fill(.black.opacity(0.35))
-                }
                 .glassCircle()
-                .opacity(isDragging ? 1 : 0.75)
                 .contentShape(Circle())
         }
         .accessibilityLabel("VM Menu")
@@ -47,7 +44,7 @@ struct MachineMenuButton<Items: View>: View {
 
     /// The centre of the button in `corner`.
     private func place(_ corner: MenuCorner) -> CGPoint {
-        let inset = Self.margin + Self.size / 2
+        let inset = theme.space.md + Self.size / 2
         return CGPoint(x: corner.isLeading ? area.minX + inset : area.maxX - inset,
                        y: corner.isTop ? area.minY + inset : area.maxY - inset)
     }
@@ -63,20 +60,10 @@ struct MachineMenuButton<Items: View>: View {
                 let to = CGPoint(x: from.x + value.predictedEndTranslation.width,
                                  y: from.y + value.predictedEndTranslation.height)
                 let next = MenuCorner(isTop: to.y < area.midY, isLeading: to.x < area.midX)
-                withAnimation(.snappy) { corner = next }
+                withAnimation(theme.motion.adapted(theme.motion.snappy, reduceMotion: reduceMotion)) {
+                    corner = next
+                }
             }
-    }
-}
-
-private extension View {
-    /// Liquid Glass where there is some; a material before iOS 26.
-    @ViewBuilder
-    func glassCircle() -> some View {
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            background(.ultraThinMaterial, in: Circle())
-        }
     }
 }
 

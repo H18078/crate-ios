@@ -733,24 +733,24 @@ struct DisplayView: UIViewRepresentable {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             overrideUserInterfaceStyle = .dark
-            backgroundColor = UIColor(white: 1, alpha: 0.06)
-            layer.cornerRadius = 22
+            backgroundColor = UIColor(Theme.standard.color.surfaceElevated).withAlphaComponent(0.92)
+            layer.cornerRadius = Theme.standard.radius.lg
             layer.cornerCurve = .continuous
             layer.borderWidth = 1
-            layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
+            layer.borderColor = UIColor(Theme.standard.color.separator).withAlphaComponent(0.8).cgColor
 
-            icon.tintColor = .tertiaryLabel
+            icon.tintColor = UIColor(Theme.standard.color.textSecondary)
             icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title1)
             icon.contentMode = .scaleAspectFit
             title.text = "Trackpad"
             title.font = .preferredFont(forTextStyle: .headline)
-            title.textColor = .secondaryLabel
+            title.textColor = UIColor(Theme.standard.color.textPrimary)
             hint.text = "The desktop is on the external display.\n"
                 + "One finger moves the pointer, and a tap clicks.\n"
                 + "Two fingers tap to right-click, or move to scroll.\n"
                 + "Hold a finger still, then move it, to drag."
             hint.font = .preferredFont(forTextStyle: .footnote)
-            hint.textColor = .tertiaryLabel
+            hint.textColor = UIColor(Theme.standard.color.textSecondary)
             hint.numberOfLines = 0
             hint.textAlignment = .center
             for label in [title, hint] { label.adjustsFontForContentSizeCategory = true }

@@ -11,6 +11,7 @@ struct JITSetupView: View {
     @Environment(JITSession.self) private var jit
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.theme) private var theme
 
     @State private var setup = JITSetup()
     @State private var importing = false
@@ -18,34 +19,50 @@ struct JITSetupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                pairingSection
-                vpnSection
-                diskImageSection
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.space.xl) {
+                    HStack {
+                        Spacer()
+                        GlassButton(systemImage: "xmark", label: "Done") { dismiss() }
+                    }
+
+                    ScreenHeader(
+                        eyebrow: "Built-in StikJIT",
+                        title: "Set Up JIT",
+                        subtitle: "Pair this iPhone, connect LocalDevVPN, and prepare Apple's developer disk image. crate needs these to turn JIT on."
+                    )
+
+                    pairingSection
+                    vpnSection
+                    diskImageSection
+
                     Button {
                         dismiss()
                         Task { await jit.turnOn(.builtInStikJIT) }
                     } label: {
                         Label("Turn On JIT", systemImage: "bolt.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
+                    .buttonStyle(CapsuleButtonStyle(kind: .primary))
                     // One helper at a time: not while Prepare Now runs.
                     .disabled(!setup.isReady || setup.preparation == .working)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    .padding(.top, theme.space.xs)
                 }
+                .padding(.horizontal, theme.space.margin)
+                .padding(.top, theme.space.sm)
+                .padding(.bottom, theme.space.xxl)
             }
-            .navigationTitle("Set Up JIT")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
+            .background(theme.color.background)
+            .toolbar(.hidden, for: .navigationBar)
+            .confirmSheet(
+                isPresented: $confirmingForget,
+                systemImage: "link.badge.minus",
+                title: "Forget this iPhone's pairing?",
+                message: "Built-in StikJIT can't turn JIT on until crate is paired again. StikDebug doesn't use this pairing.",
+                confirmTitle: "Forget Pairing",
+                isDestructive: true,
+                style: theme.confirmStyle
+            ) {
+                setup.forgetPairing()
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .data, .item]) {
                 setup.importFile($0)
@@ -64,54 +81,74 @@ struct JITSetupView: View {
                 jit.pairingChanged()
             }
         }
+        .presentationBackground(theme.color.background)
     }
 
     // MARK: - 1. Pairing
 
     private var pairingSection: some View {
-        Section {
+        SectionCard("1. Pair", systemImage: "link", footer: pairingFooter) {
             StepStatus(title: "This iPhone", done: setup.hasPairingFile,
                        status: setup.hasPairingFile ? "Paired" : "Not Paired")
-            switch setup.pairing {
-            case .idle:
-                if setup.canPairOnDevice {
-                    Button(setup.hasPairingFile ? "Pair Again" : "Pair This iPhone", systemImage: "link") {
-                        setup.startPairing()
-                    }
-                }
-            case .starting:
-                HStack {
-                    Text("Getting ready to pair…")
-                    Spacer()
-                    ProgressView()
-                }
-            case .showing(let code, _):
-                pairingInProgress(code: code)
-            case .failed(let message):
-                Text(message)
-                    .foregroundStyle(.orange)
-                Button("Try Again", systemImage: "arrow.clockwise") { setup.startPairing() }
-            }
+
+            pairingControls
+
+            Hairline()
+
             Button("Use a Pairing File Instead", systemImage: "doc.badge.plus") { importing = true }
+                .buttonStyle(CapsuleButtonStyle(kind: .secondary))
+
             if setup.hasPairingFile && setup.pairing == .idle {
-                Button("Forget Pairing", systemImage: "link.badge.minus", role: .destructive) {
+                Button("Forget Pairing", systemImage: "link.badge.minus") {
                     confirmingForget = true
                 }
-                .confirmationDialog("Forget this iPhone's pairing?", isPresented: $confirmingForget,
-                                    titleVisibility: .visible) {
-                    Button("Forget Pairing", role: .destructive) { setup.forgetPairing() }
-                } message: {
-                    Text("Built-in StikJIT can't turn JIT on until crate is paired again. StikDebug doesn't use this pairing.")
-                }
+                .buttonStyle(CapsuleButtonStyle(kind: .danger))
             }
+
             if let importError = setup.importError {
                 Text(importError)
-                    .foregroundStyle(.orange)
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        } header: {
-            Text("1. Pair")
-        } footer: {
-            Text(pairingFooter)
+        }
+    }
+
+    @ViewBuilder
+    private var pairingControls: some View {
+        switch setup.pairing {
+        case .idle:
+            if setup.canPairOnDevice {
+                Button(setup.hasPairingFile ? "Pair Again" : "Pair This iPhone", systemImage: "link") {
+                    setup.startPairing()
+                }
+                .buttonStyle(CapsuleButtonStyle(kind: setup.hasPairingFile ? .secondary : .primary))
+            }
+
+        case .starting:
+            Hairline()
+            HStack(spacing: theme.space.md) {
+                Text("Getting ready to pair…")
+                    .font(theme.type.body)
+                    .foregroundStyle(theme.color.textPrimary)
+                Spacer(minLength: theme.space.sm)
+                ProgressView()
+                    .tint(theme.color.accent)
+            }
+            .frame(minHeight: 44)
+
+        case .showing(let code, _):
+            Hairline()
+            pairingInProgress(code: code)
+
+        case .failed(let message):
+            Hairline()
+            Text(message)
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Try Again", systemImage: "arrow.clockwise") { setup.startPairing() }
+                .buttonStyle(CapsuleButtonStyle(kind: .secondary))
         }
     }
 
@@ -119,25 +156,25 @@ struct JITSetupView: View {
     /// with Open Settings right under it.
     @ViewBuilder
     private func pairingInProgress(code: String) -> some View {
-        PairingCodeView(pictureInPicture: setup.pictureInPicture)
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .frame(maxHeight: 110)
-            .frame(maxWidth: .infinity)
-            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-            .accessibilityElement()
-            .accessibilityLabel("Pairing code \(code.map(String.init).joined(separator: " "))")
-        Button {
-            setup.openSettings()
-        } label: {
-            Label("Open Settings", systemImage: "gear")
-                .font(.headline)
+        VStack(spacing: theme.space.md) {
+            PairingCodeView(pictureInPicture: setup.pictureInPicture)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(maxHeight: 110)
                 .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous))
+                .accessibilityElement()
+                .accessibilityLabel("Pairing code \(code.map(String.init).joined(separator: " "))")
+
+            Button {
+                setup.openSettings()
+            } label: {
+                Label("Open Settings", systemImage: "gear")
+            }
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
+
+            Button("Cancel Pairing") { setup.cancelPairing() }
+                .buttonStyle(CapsuleButtonStyle(kind: .quiet))
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-        Button("Cancel Pairing", role: .cancel) { setup.cancelPairing() }
     }
 
     private var pairingFooter: String {
@@ -156,25 +193,32 @@ struct JITSetupView: View {
     // MARK: - 2. LocalDevVPN
 
     private var vpnSection: some View {
-        Section {
+        SectionCard("2. Connect", systemImage: "network", footer: vpnFooter) {
             StepStatus(title: "LocalDevVPN", done: setup.tunnel == .up, status: tunnelStatus)
+
             if setup.tunnel != .up {
+                Hairline()
                 Button(LocalDevVPN.isInstalled ? "Connect LocalDevVPN" : "Get LocalDevVPN",
                        systemImage: "network.badge.shield.half.filled") {
                     setup.connectVPN()
                 }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
             }
+
+            Hairline()
+
             Button("Check Again", systemImage: "arrow.clockwise") {
                 Task { await setup.checkTunnel() }
             }
+            .buttonStyle(CapsuleButtonStyle(kind: .secondary))
             .disabled(setup.tunnel == nil)
-        } header: {
-            Text("2. Connect")
-        } footer: {
-            Text(setup.tunnel == .localNetworkDenied
-                 ? "crate needs Local Network access to reach LocalDevVPN. Turn it on in Settings > Privacy & Security > Local Network."
-                 : "LocalDevVPN, free on the App Store, lets crate reach this iPhone's own debugging service. Without Wi-Fi, turn on cellular data, connect it, then turn on Airplane Mode.")
         }
+    }
+
+    private var vpnFooter: String {
+        setup.tunnel == .localNetworkDenied
+            ? "crate needs Local Network access to reach LocalDevVPN. Turn it on in Settings > Privacy & Security > Local Network."
+            : "LocalDevVPN, free on the App Store, lets crate reach this iPhone's own debugging service. Without Wi-Fi, turn on cellular data, connect it, then turn on Airplane Mode."
     }
 
     private var tunnelStatus: String {
@@ -189,34 +233,45 @@ struct JITSetupView: View {
     // MARK: - 3. Disk image
 
     private var diskImageSection: some View {
-        Section {
+        SectionCard("3. Prepare", systemImage: "externaldrive", footer: prepareFooter) {
             switch setup.preparation {
             case .idle:
                 StepStatus(title: "Developer Disk Image", done: false, status: "Not Checked")
                 Button("Prepare Now", systemImage: "externaldrive.badge.checkmark") { setup.prepare() }
+                    .buttonStyle(CapsuleButtonStyle(kind: .primary))
                     // One helper at a time: not while JIT is being turned on,
                     // at launch say, which mounts the disk image itself.
                     .disabled(!setup.isReady || jit.isTurningOn)
+
             case .working:
-                HStack {
+                HStack(spacing: theme.space.md) {
                     Text("Developer Disk Image")
-                    Spacer()
+                        .font(theme.type.body)
+                        .foregroundStyle(theme.color.textPrimary)
+                    Spacer(minLength: theme.space.sm)
                     ProgressView()
+                        .tint(theme.color.accent)
                 }
+                .frame(minHeight: 44)
+
             case .ready:
                 StepStatus(title: "Developer Disk Image", done: true, status: "Ready")
+
             case .failed(let message):
                 StepStatus(title: "Developer Disk Image", done: false, status: "Didn't Work")
                 Text(message)
-                    .foregroundStyle(.orange)
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.warning)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again", systemImage: "arrow.clockwise") { setup.prepare() }
+                    .buttonStyle(CapsuleButtonStyle(kind: .secondary))
                     .disabled(!setup.isReady || jit.isTurningOn)
             }
-        } header: {
-            Text("3. Prepare")
-        } footer: {
-            Text("Apple's developer disk image, which turning JIT on mounts by itself. It downloads once and stays mounted until the iPhone restarts. If it keeps failing, restart the iPhone.")
         }
+    }
+
+    private var prepareFooter: String {
+        "Apple's developer disk image, which turning JIT on mounts by itself. It downloads once and stays mounted until the iPhone restarts. If it keeps failing, restart the iPhone."
     }
 }
 
@@ -226,17 +281,28 @@ private struct StepStatus: View {
     let done: Bool
     let status: String
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        LabeledContent {
-            HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: theme.space.md) {
+            Text(title)
+                .font(theme.type.body)
+                .foregroundStyle(theme.color.textPrimary)
+            Spacer(minLength: theme.space.md)
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.xs) {
                 if done {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.success)
+                        .accessibilityHidden(true)
                 }
                 Text(status)
+                    .font(theme.type.subhead.weight(.medium))
+                    .foregroundStyle(done ? theme.color.success : theme.color.textSecondary)
+                    .multilineTextAlignment(.trailing)
             }
-        } label: {
-            Text(title)
         }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -116,14 +116,14 @@ final class ExternalScreenController: UIViewController {
 
     override func loadView() {
         let view = UIView()
-        view.backgroundColor = .black
+        view.backgroundColor = UIColor(Theme.standard.color.background)
         view.isUserInteractionEnabled = false
         picture.contentsGravity = .resizeAspect
         picture.magnificationFilter = .linear
         view.layer.addSublayer(picture)
         name.text = "crate"
         name.font = .preferredFont(forTextStyle: .headline)
-        name.textColor = .secondaryLabel
+        name.textColor = UIColor(Theme.standard.color.textSecondary)
         name.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(name)
         NSLayoutConstraint.activate([

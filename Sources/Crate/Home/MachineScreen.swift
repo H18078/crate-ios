@@ -19,6 +19,7 @@ struct MachineScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(JITSession.self) private var jit
     @Environment(MachineRunner.self) private var runner
+    @Environment(\.theme) private var theme
     @AppStorage(SettingsKey.jitMethod) private var jitMethod = JITMethod.standard.rawValue
 
     @State private var confirmingStop = false
@@ -81,7 +82,7 @@ struct MachineScreen: View {
                 .overlay {
                     if isFullScreen { menuButton }
                 }
-                .background(Color.black.ignoresSafeArea())
+                .background { Backdrop() }
                 .modifier(MachineTitle(title: "\(machine.name) \(machine.version)"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
@@ -89,11 +90,16 @@ struct MachineScreen: View {
                 .statusBarHidden(isFullScreen)
                 // The home indicator fades after a moment, as over a video.
                 .persistentSystemOverlays(isFullScreen ? .hidden : .automatic)
-                .confirmationDialog("Stop \(machine.name)?", isPresented: $confirmingStop,
-                                    titleVisibility: .visible) {
-                    Button("Stop VM", role: .destructive) { stop() }
-                } message: {
-                    Text("Anything not saved in \(machine.name) is lost.")
+                .confirmSheet(
+                    isPresented: $confirmingStop,
+                    systemImage: "stop.circle",
+                    title: "Stop \(machine.name)?",
+                    message: "Anything not saved in \(machine.name) is lost.",
+                    confirmTitle: "Stop VM",
+                    isDestructive: true,
+                    style: theme.confirmStyle
+                ) {
+                    stop()
                 }
                 .sheet(item: $sharing) { shot in
                     ShareSheet(items: [shot.file])
@@ -106,6 +112,7 @@ struct MachineScreen: View {
         // console included (ExternalDisplay).
         .background { ExternalDisplayRegistration(bridge: runner.display) }
         .preferredColorScheme(.dark)
+        .tint(theme.color.accent)
         // A VM that stopped, from here or by its guest shutting down, goes
         // back to Home. One that failed stays, to say what went wrong. One
         // whose guest restarted starts again here (MachineRunner), its desktop
@@ -268,26 +275,27 @@ struct MachineScreen: View {
             sharing = shot
             withAnimation(.snappy) { screenshot = nil }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.space.sm) {
                 Image(uiImage: shot.image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 132)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: theme.radius.xs, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(.white.opacity(0.9), lineWidth: 2)
+                        RoundedRectangle(cornerRadius: theme.radius.xs, style: .continuous)
+                            .strokeBorder(theme.color.textPrimary.opacity(0.9), lineWidth: 2)
                     }
-                    .shadow(radius: 8)
+                    .shadow(color: theme.color.shadow, radius: 8, y: 4)
                 Text(shot.saved ? "Saved to Photos" : "Tap to Share")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .font(theme.type.caption.weight(.semibold))
+                    .foregroundStyle(theme.color.textPrimary)
+                    .padding(.horizontal, theme.space.sm)
+                    .padding(.vertical, theme.space.xs)
+                    .glassSurface(.capsule, style: theme.glassStyle)
             }
         }
         .buttonStyle(.plain)
-        .padding(16)
+        .padding(theme.space.lg)
         .transition(.move(edge: thumbnailOnTrailing ? .trailing : .leading).combined(with: .opacity))
         .accessibilityLabel(shot.saved ? "Screenshot, saved to Photos. Share" : "Screenshot. Share")
     }
@@ -324,14 +332,34 @@ struct MachineScreen: View {
                 centered { failed(message) }
             }
         } else if runner.isRunning {
-            centered {
-                Text("Another VM is running. Stop it first: crate runs one VM at a time.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-            }
+            centered { anotherMachineRunning }
         } else {
-            centered { ProgressView().controlSize(.large) }
+            centered {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(theme.color.accent)
+            }
         }
+    }
+
+    private var anotherMachineRunning: some View {
+        VStack(spacing: theme.space.md) {
+            Image(systemName: "pause.circle")
+                .font(theme.type.title1)
+                .foregroundStyle(theme.color.textSecondary)
+                .accessibilityHidden(true)
+            Text("Another VM is running")
+                .font(theme.type.headline)
+                .foregroundStyle(theme.color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("Stop it first: crate runs one VM at a time.")
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(theme.space.xl)
+        .frame(maxWidth: .infinity)
+        .surface(.e2, radius: theme.radius.xl)
     }
 
     /// The VM's screen. With iPhone Duo folded like a laptop it sits above the
@@ -364,14 +392,19 @@ struct MachineScreen: View {
         }
         .overlay {
             if !hasPicture {
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.large)
+                VStack(spacing: theme.space.md) {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(theme.color.accent)
                     Text(isRestarting ? "Restarting \(machine.name)…" : "Starting the desktop…")
-                        .font(.headline)
+                        .font(theme.type.headline)
+                        .foregroundStyle(theme.color.textPrimary)
                     Text("The terminal shows the boot.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.textSecondary)
                 }
+                .padding(theme.space.xl)
+                .surface(.e3, radius: theme.radius.lg)
             }
         }
     }
@@ -431,62 +464,80 @@ struct MachineScreen: View {
 
     private func centered(@ViewBuilder _ content: () -> some View) -> some View {
         content()
-            .padding(24)
+            .padding(theme.space.xl)
             .frame(maxWidth: 380)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var needsJIT: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "bolt.slash.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.yellow)
-            Text("JIT Is Off")
-                .font(.title2.bold())
-            Text("crate needs JIT to run \(machine.name). Turn it on, then the VM starts.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+        let tile = theme.color.tile(3)
+        return VStack(spacing: theme.space.lg) {
+            ZStack {
+                Circle()
+                    .fill(tile.fill)
+                    .frame(width: 72, height: 72)
+                Image(systemName: "bolt.slash.fill")
+                    .font(theme.type.title1)
+                    .foregroundStyle(tile.on)
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: theme.space.sm) {
+                Text("JIT Is Off")
+                    .font(theme.type.title2)
+                    .foregroundStyle(theme.color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("crate needs JIT to run \(machine.name). Turn it on, then the VM starts.")
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
             Button {
                 Task { await jit.turnOn(JITMethod(rawValue: jitMethod) ?? .standard) }
             } label: {
                 if jit.isTurningOn {
-                    ProgressView().frame(maxWidth: .infinity)
+                    ProgressView()
+                        .tint(theme.color.accentOn)
                 } else {
                     Label("Turn On JIT", systemImage: "bolt.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
             .disabled(jit.isTurningOn)
         }
-        .padding(24)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(theme.space.xl)
+        .frame(maxWidth: .infinity)
+        .surface(.e2, radius: theme.radius.xl)
     }
 
     /// What went wrong, if the VM failed, with Start Again.
     private func failed(_ message: String) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.orange)
+        let tile = theme.color.tile(0)
+        return VStack(spacing: theme.space.lg) {
+            ZStack {
+                Circle()
+                    .fill(tile.fill)
+                    .frame(width: 72, height: 72)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(theme.type.title2)
+                    .foregroundStyle(tile.on)
+            }
+            .accessibilityHidden(true)
             Text(message)
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.textPrimary)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 fullScreen = true
                 boot()
             } label: {
                 Label("Start Again", systemImage: "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
         }
+        .padding(theme.space.xl)
+        .frame(maxWidth: .infinity)
+        .surface(.e2, radius: theme.radius.xl)
     }
 
     /// Debug builds pretending JIT is on: a pretend boot, over the screenshot
@@ -495,15 +546,19 @@ struct MachineScreen: View {
         ZStack {
             MachineScreenshot(machine: machine)
                 .aspectRatio(4 / 3, contentMode: .fit)
-                .padding()
+                .padding(theme.space.lg)
                 .opacity(0.3)
                 .blur(radius: 6)
-            VStack(spacing: 12) {
+            VStack(spacing: theme.space.md) {
                 ProgressView()
                     .controlSize(.large)
+                    .tint(theme.color.accent)
                 Text("Starting \(machine.name)…")
-                    .font(.headline)
+                    .font(theme.type.headline)
+                    .foregroundStyle(theme.color.textPrimary)
             }
+            .padding(theme.space.xl)
+            .surface(.e3, radius: theme.radius.lg)
         }
     }
 

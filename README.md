@@ -232,7 +232,7 @@ or for the Simulator:
 
 Launch arguments show one state without tapping to it:
 
-    xcrun simctl launch booted com.amendez.crate --tab=install --jit=on
+    xcrun simctl launch booted com.crate.agent --tab=install --jit=on
     # --tab=home|install|settings  --jit=on|off  --empty  --samples
     # --rail: the open Duo's tab column, on any device
 
@@ -279,7 +279,7 @@ signs it with your own certificate and profiles under your bundle ID, as
 
 Both bundles get `get-task-allow`, which turning JIT on needs, and the app the
 two memory entitlements when its profile grants them. Unset, `BUNDLE_ID` is
-this project's own, `com.amendez.crate`.
+this project's own, `com.crate.agent`.
 
 ## Known issues
 

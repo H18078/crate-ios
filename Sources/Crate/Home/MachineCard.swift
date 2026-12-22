@@ -15,6 +15,7 @@ struct MachineCard: View {
     let onDelete: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Group {
@@ -22,20 +23,17 @@ struct MachineCard: View {
                 // At the accessibility text sizes the card grows to fit its text
                 // (HomeScreen stops fixing its height): held to 75% of the
                 // screen, the details would crush the screenshot and spill out.
-                VStack(spacing: 14) {
+                VStack(spacing: theme.space.md) {
                     screenshot
                         .aspectRatio(16 / 10, contentMode: .fit)
                     details(specs: MachineSpecs(machine: machine), wide: false)
                 }
-                .padding(14)
+                .padding(theme.space.md)
             } else {
                 sized
             }
         }
-        // Secondary on the page's primary grouped background, as the HIG's
-        // colour hierarchy has it.
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .surface(.e2, radius: theme.radius.xl)
     }
 
     private var screenshot: some View {
@@ -47,8 +45,8 @@ struct MachineCard: View {
         GeometryReader { geometry in
             let wide = geometry.size.width > geometry.size.height * 1.25
             let layout = wide
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                : AnyLayout(VStackLayout(spacing: 14))
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: theme.space.lg))
+                : AnyLayout(VStackLayout(spacing: theme.space.md))
             layout {
                 screenshot
                     .frame(maxWidth: wide ? geometry.size.width * 0.48 : .infinity)
@@ -65,14 +63,14 @@ struct MachineCard: View {
                     details(specs: MachineSpecs(machine: machine), wide: false)
                 }
             }
-            .padding(14)
+            .padding(theme.space.md)
         }
     }
 
     /// Side by side, Start sits at the bottom of the details column; stacked,
     /// the screenshot above takes all the spare height instead.
     private func details(specs: some View, wide: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.space.md) {
             header
             specs
             if wide {
@@ -80,13 +78,8 @@ struct MachineCard: View {
             }
             Button(action: onStart) {
                 Label("Start", systemImage: "play.fill")
-                    .font(.title3.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+            .buttonStyle(CapsuleButtonStyle(kind: .primary))
         }
     }
 
@@ -95,40 +88,43 @@ struct MachineCard: View {
     @ViewBuilder
     private var header: some View {
         if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.space.sm) {
                 HStack(alignment: .top) {
                     Text(machine.name)
-                        .font(.title2.bold())
+                        .font(theme.type.title2)
+                        .foregroundStyle(theme.color.textPrimary)
                     Spacer(minLength: 0)
                     moreMenu
                 }
                 Text("\(machine.versionLabel) · \(machine.distribution.family.title)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.textSecondary)
             }
         } else {
-            HStack(spacing: 12) {
+            HStack(spacing: theme.space.md) {
                 // The version beside the name when there's room, under it when not.
                 ViewThatFits(in: .horizontal) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.space.xxs) {
+                        HStack(alignment: .firstTextBaseline, spacing: theme.space.xs) {
                             Text(machine.name)
-                                .font(.title2.bold())
+                                .font(theme.type.title2)
+                                .foregroundStyle(theme.color.textPrimary)
                             Text(machine.versionLabel)
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
+                                .font(theme.type.callout)
+                                .foregroundStyle(theme.color.textSecondary)
                         }
                         Text("\(machine.distribution.family.title) · \(machine.architecture)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(theme.type.subhead)
+                            .foregroundStyle(theme.color.textSecondary)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.space.xxs) {
                         Text(machine.name)
-                            .font(.title2.bold())
+                            .font(theme.type.title2)
+                            .foregroundStyle(theme.color.textPrimary)
                             .minimumScaleFactor(0.7)
                         Text("\(machine.versionLabel) · \(machine.distribution.family.title)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(theme.type.subhead)
+                            .foregroundStyle(theme.color.textSecondary)
                     }
                 }
                 .lineLimit(1)
@@ -144,15 +140,13 @@ struct MachineCard: View {
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
         } label: {
-            // Monochrome: the card's screenshot is colourful enough, and the
-            // accent colour is kept for Start.
             Image(systemName: "ellipsis")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.primary)
+                .font(theme.type.headline)
+                .foregroundStyle(theme.color.textPrimary)
                 .frame(width: 44, height: 44)
-                .background(.fill.tertiary, in: Circle())
+                .glassCircle()
         }
-        .tint(.primary)
+        .tint(theme.color.textPrimary)
         // A control, not content: it stays a control's size at the largest
         // text sizes, as tab titles do.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -163,15 +157,25 @@ struct MachineCard: View {
 /// The VM's last screen, or a stand-in before it has one.
 struct MachineScreenshot: View {
     let machine: Machine
+    @Environment(\.theme) private var theme
 
     /// Its screen as it was last stopped (MachinePreview), once there is one.
     @State private var preview: UIImage?
+
+    /// A deterministic block colour for the stand-in: the family's art, in the
+    /// same palette every launch, rather than a system-blue placeholder.
+    private var placeholder: Tile {
+        let seed = (machine.imageID + machine.distribution.family.title)
+            .unicodeScalars
+            .reduce(0) { $0 + Int($1.value) }
+        return theme.color.tile(seed)
+    }
 
     var body: some View {
         // The colour sets the size and the image fills it, so a screenshot of any
         // shape crops to the card instead of resizing it.
         Rectangle()
-            .fill(machine.distribution.color.gradient.opacity(0.35))
+            .fill(placeholder.fill)
             .overlay {
                 if let preview {
                     Image(uiImage: preview)
@@ -182,17 +186,18 @@ struct MachineScreenshot: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    VStack(spacing: 10) {
+                    VStack(spacing: theme.space.sm) {
                         Image(systemName: "display")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .font(theme.type.title1)
                         Text("No screenshot yet")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(theme.type.footnote)
                     }
+                    .foregroundStyle(placeholder.on)
+                    .multilineTextAlignment(.center)
+                    .padding(theme.space.md)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous))
             .accessibilityLabel("\(machine.name) screenshot")
             // Again each time a stop saves a new one.
             .task(id: machine.previewDate) {
@@ -209,16 +214,17 @@ struct MachineSpecs: View {
     var rows = 2
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     /// Three across, or two at the accessibility text sizes, where three
     /// columns would truncate every value.
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading),
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.md, alignment: .leading),
               count: typeSize.isAccessibilitySize ? 2 : 3)
     }
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.sm) {
             SpecTile(title: "CPUs", systemImage: "cpu", value: "\(machine.cpuCount) cores")
             SpecTile(title: "Memory", systemImage: "memorychip", value: "\(machine.memoryGB) GB")
             SpecTile(title: "Disk", systemImage: "internaldrive",
@@ -235,11 +241,12 @@ struct MachineSpecs: View {
 /// The figures on one line, for a card too short for ``MachineSpecs``.
 struct MachineSpecLine: View {
     let machine: Machine
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text("\(Image(systemName: "cpu")) \(machine.cpuCount)   \(Image(systemName: "memorychip")) \(machine.memoryGB) GB   \(Image(systemName: "internaldrive")) \(machine.diskGB) GB   \(Image(systemName: "macwindow")) \(machine.desktop)")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(theme.type.footnote)
+            .foregroundStyle(theme.color.textSecondary)
             .lineLimit(2)
     }
 }
@@ -250,25 +257,28 @@ struct SpecTile: View {
     let value: String
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: theme.space.xs) {
             // Just the icon when the tile is too narrow for its title.
             ViewThatFits(in: .horizontal) {
                 Label(title, systemImage: systemImage)
                 Image(systemName: systemImage)
             }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
+            .font(theme.type.caption)
+            .foregroundStyle(theme.color.textSecondary)
             .lineLimit(1)
             Text(value)
-                .font(.footnote.weight(.semibold))
+                .font(theme.type.footnote.weight(.semibold))
+                .foregroundStyle(theme.color.textPrimary)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .minimumScaleFactor(0.75)
         }
-        // No box of its own: the card is the box, and the HIG groups within
-        // one by alignment and spacing rather than boxes inside it.
+        .padding(theme.space.sm + theme.space.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.color.fill,
+                    in: RoundedRectangle(cornerRadius: theme.radius.sm, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

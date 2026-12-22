@@ -9,63 +9,63 @@ import os
 /// the system puts in the closed Duo's status column.
 struct TabRail: View {
     @Binding var selection: AppTab
+    @Environment(\.theme) private var theme
+    let onReselect: (AppTab) -> Void
 
     /// The closed Duo's column is 84 pt; the open one matches it.
     static let width: CGFloat = 84
 
+    init(selection: Binding<AppTab>, onReselect: @escaping (AppTab) -> Void = { _ in }) {
+        _selection = selection
+        self.onReselect = onReselect
+    }
+
     var body: some View {
         VStack {
             Spacer(minLength: 0)
-            VStack(spacing: 4) {
+            VStack(spacing: theme.space.xs) {
                 ForEach(AppTab.allCases) { tab in
                     let isSelected = tab == selection
                     Button {
-                        selection = tab
+                        if isSelected {
+                            onReselect(tab)
+                        } else {
+                            selection = tab
+                        }
                     } label: {
-                        // A label under each icon, as the HIG asks of tab bars;
-                        // filled symbols, as the system's tab bar uses.
-                        VStack(spacing: 2) {
+                        // A label under each icon, as the HIG asks of tab bars.
+                        VStack(spacing: theme.space.xxs) {
                             Image(systemName: tab.systemImage)
-                                .symbolVariant(.fill)
-                                .font(.title3.weight(.semibold))
+                                .symbolVariant(isSelected ? .fill : .none)
+                                .font(theme.type.title3)
+                                .foregroundStyle(isSelected ? theme.color.accent : theme.color.textPrimary)
                             Text(tab.title)
-                                .font(.caption2.weight(.medium))
+                                .font(theme.type.caption2.weight(isSelected ? .bold : .medium))
+                                .foregroundStyle(theme.color.textPrimary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                         .frame(width: 62, height: 56)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    .fill(.fill.secondary)
+                                RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous)
+                                    .fill(theme.color.accentSoft)
                             }
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .padding(4)
-            .railBackground()
-            .padding(.bottom, 8)
+            .padding(theme.space.xs)
+            .glassSurface(.rect(cornerRadius: theme.radius.xl),
+                          interactive: true,
+                          style: theme.glassStyle)
+            .padding(.bottom, theme.space.sm)
         }
         .frame(width: Self.width)
-        // Every tab's page is grouped-background, so the column reads as part
-        // of the page, as the system's does on the closed Duo.
-        .background(Color(.systemGroupedBackground))
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func railBackground() -> some View {
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        } else {
-            background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        }
+        .background(.clear)
     }
 }
 

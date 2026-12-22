@@ -47,6 +47,8 @@ struct CrateApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(launchTab: options.tab, forceRail: options.rail)
+                .environment(\.theme, .standard)
+                .tint(Theme.standard.color.accent)
                 .environment(store)
                 .environment(jit)
                 .environment(runner)
@@ -56,7 +58,7 @@ struct CrateApp: App {
 }
 
 /// Launch arguments for looking at one state of the UI without tapping to it,
-/// e.g. `xcrun simctl launch booted com.amendez.crate --tab=install --jit=off`.
+/// e.g. `xcrun simctl launch booted com.crate.agent --tab=install --jit=off`.
 struct LaunchOptions {
     var tab: AppTab?
     var jit: Bool?

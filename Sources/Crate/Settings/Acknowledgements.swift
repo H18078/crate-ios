@@ -53,6 +53,8 @@ struct Acknowledgement: Identifiable {
 /// Settings > Acknowledgements: the licenses of crate and of everything it
 /// carries from other projects.
 struct AcknowledgementsScreen: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     @State private var search = ""
 
     private var shown: [Acknowledgement] {
@@ -63,46 +65,148 @@ struct AcknowledgementsScreen: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                ForEach(shown) { entry in
-                    NavigationLink {
-                        LicenseText(entry: entry)
-                    } label: {
-                        Text(entry.names.joined(separator: "; "))
-                            .lineLimit(3)
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.space.xl) {
+                HStack {
+                    GlassButton(systemImage: "chevron.left", label: "Back") { dismiss() }
+                    Spacer()
+                }
+
+                ScreenHeader(
+                    eyebrow: "Crate / licenses",
+                    title: "Acknowledgements",
+                    subtitle: "crate is MPL-2.0. It carries code from these projects, each under its own license."
+                )
+
+                FormField(
+                    "Search projects",
+                    text: $search,
+                    prompt: "Name or license",
+                    leading: Image(systemName: "magnifyingglass"),
+                    submitLabel: .search,
+                    style: theme.formFieldStyle
+                )
+
+                if shown.isEmpty {
+                    emptySearch
+                } else {
+                    LazyVStack(spacing: theme.space.md) {
+                        ForEach(shown) { entry in
+                            NavigationLink {
+                                LicenseText(entry: entry)
+                            } label: {
+                                row(entry)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
-            } footer: {
-                if search.isEmpty {
-                    Text("crate is MPL-2.0. It carries code from these projects, each under its own license.")
-                }
             }
+            .padding(.horizontal, theme.space.margin)
+            .padding(.top, theme.space.sm)
+            .padding(.bottom, theme.space.xxl)
         }
-        .navigationTitle("Acknowledgements")
-        .searchable(text: $search, prompt: "Projects")
+        .background { Backdrop() }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func row(_ entry: Acknowledgement) -> some View {
+        HStack(spacing: theme.space.md) {
+            Image(systemName: "doc.text")
+                .font(theme.type.headline)
+                .foregroundStyle(theme.color.accent)
+                .frame(width: 34, height: 34)
+                .background(theme.color.accentSoft, in: RoundedRectangle(cornerRadius: theme.radius.xs, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: theme.space.xxs) {
+                Text(entry.names.joined(separator: "; "))
+                    .font(theme.type.headline)
+                    .foregroundStyle(theme.color.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                Text(entry.names.count == 1 ? "License text" : "\(entry.names.count) license texts")
+                    .font(theme.type.footnote)
+                    .foregroundStyle(theme.color.textSecondary)
+            }
+
+            Spacer(minLength: theme.space.sm)
+
+            Image(systemName: "chevron.right")
+                .font(theme.type.caption.weight(.semibold))
+                .foregroundStyle(theme.color.textTertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(theme.space.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.e1, radius: theme.radius.lg)
+        .contentShape(RoundedRectangle(cornerRadius: theme.radius.lg, style: .continuous))
+    }
+
+    private var emptySearch: some View {
+        VStack(spacing: theme.space.md) {
+            Image(systemName: "magnifyingglass")
+                .font(theme.type.title1)
+                .foregroundStyle(theme.color.textSecondary)
+                .accessibilityHidden(true)
+            Text("No matching projects")
+                .font(theme.type.headline)
+                .foregroundStyle(theme.color.textPrimary)
+            Text("Nothing matches “\(search)”.")
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(theme.space.xl)
+        .surface(.e1, radius: theme.radius.lg)
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct LicenseText: View {
     let entry: Acknowledgement
 
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    private var title: String {
+        entry.names.count > 1
+            ? "\(entry.names[0]) and \(entry.names.count - 1) more"
+            : entry.names[0]
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.space.xl) {
+                HStack {
+                    GlassButton(systemImage: "chevron.left", label: "Back") { dismiss() }
+                    Spacer()
+                }
+
+                ScreenHeader(eyebrow: "License", title: title)
+
                 if entry.names.count > 1 {
                     Text(entry.names.joined(separator: "; "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.textSecondary)
+                        .textSelection(.enabled)
                 }
+
+                Hairline()
+
                 Text(entry.text)
-                    .font(.caption.monospaced())
+                    .font(theme.type.monoSmall)
+                    .foregroundStyle(theme.color.textPrimary)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
+            .padding(.horizontal, theme.space.margin)
+            .padding(.top, theme.space.sm)
+            .padding(.bottom, theme.space.xxl)
         }
-        .navigationTitle(entry.names.count > 1 ? "\(entry.names[0]) and \(entry.names.count - 1) more" : entry.names[0])
-        .navigationBarTitleDisplayMode(.inline)
+        .background { theme.color.background.ignoresSafeArea() }
+        .toolbar(.hidden, for: .navigationBar)
     }
 }

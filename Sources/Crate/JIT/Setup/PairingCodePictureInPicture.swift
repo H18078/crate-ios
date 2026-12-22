@@ -129,6 +129,16 @@ final class PairingCodePictureInPicture: NSObject {
         renderer.enqueue(buffer)
     }
 
+    /// The app's rounded display face, in the sizes the code needs.
+    private static func roundedFont(ofSize size: CGFloat, weight: UIFont.Weight,
+                                    monospacedDigit: Bool = false) -> UIFont {
+        let base = monospacedDigit
+            ? UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+            : UIFont.systemFont(ofSize: size, weight: weight)
+        guard let descriptor = base.fontDescriptor.withDesign(.rounded) else { return base }
+        return UIFont(descriptor: descriptor, size: size)
+    }
+
     private static func render(_ text: (title: String, code: String, note: String)) -> CMSampleBuffer? {
         var pixels: CVPixelBuffer?
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
@@ -142,10 +152,12 @@ final class PairingCodePictureInPicture: NSObject {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                     | CGBitmapInfo.byteOrder32Little.rawValue)
         if let context {
+            let theme = Theme.standard
+            let traits = UITraitCollection.current
             UIGraphicsPushContext(context)
             context.translateBy(x: 0, y: size.height)
             context.scaleBy(x: 1, y: -1)
-            UIColor(white: 0.11, alpha: 1).setFill()
+            UIColor(theme.color.background).resolvedColor(with: traits).setFill()
             context.fill(CGRect(origin: .zero, size: size))
             let centered = NSMutableParagraphStyle()
             centered.alignment = .center
@@ -154,13 +166,20 @@ final class PairingCodePictureInPicture: NSObject {
                     in: CGRect(x: 0, y: y, width: size.width, height: font.lineHeight * 1.2),
                     withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: centered])
             }
-            line(text.title, font: .systemFont(ofSize: 56, weight: .semibold), color: UIColor(white: 0.8, alpha: 1), y: 52)
+            line(text.title,
+                 font: roundedFont(ofSize: 56, weight: .semibold),
+                 color: UIColor(theme.color.accent).resolvedColor(with: traits),
+                 y: 52)
             // A code in big digits; a word ("Paired") smaller, so it fits.
             let isCode = text.code.allSatisfy { $0.isNumber || $0 == " " }
             line(text.code,
-                 font: isCode ? .monospacedDigitSystemFont(ofSize: 190, weight: .bold) : .systemFont(ofSize: 150, weight: .bold),
-                 color: .white, y: isCode ? 138 : 162)
-            line(text.note, font: .systemFont(ofSize: 46, weight: .medium), color: UIColor(white: 0.7, alpha: 1), y: 404)
+                 font: roundedFont(ofSize: isCode ? 190 : 150, weight: .bold, monospacedDigit: isCode),
+                 color: UIColor(theme.color.textPrimary).resolvedColor(with: traits),
+                 y: isCode ? 138 : 162)
+            line(text.note,
+                 font: roundedFont(ofSize: 46, weight: .medium),
+                 color: UIColor(theme.color.textSecondary).resolvedColor(with: traits),
+                 y: 404)
             UIGraphicsPopContext()
         }
         CVPixelBufferUnlockBaseAddress(pixels, [])
@@ -227,7 +246,7 @@ struct PairingCodeView: UIViewRepresentable {
         let view = LayerView()
         view.layer.addSublayer(pictureInPicture.layer)
         view.clipsToBounds = true
-        view.layer.cornerRadius = 16
+        view.layer.cornerRadius = Theme.standard.radius.md
         view.layer.cornerCurve = .continuous
         return view
     }

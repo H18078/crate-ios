@@ -8,10 +8,16 @@ import SwiftUI
 struct HomeScreen: View {
     @Environment(MachineStore.self) private var store
     @Environment(MachineRunner.self) private var runner
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let onStart: (Machine) -> Void
     let onInstall: () -> Void
     let onShowJIT: () -> Void
+    /// Changes when the person taps the tab they are already on.
+    let reselectToken: Int
+
+    private static let topAnchor = "homeTop"
 
     @State private var deleting: Machine?
     @State private var editing: Machine?
@@ -22,41 +28,40 @@ struct HomeScreen: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if store.machines.isEmpty {
-                    EmptyHome(onInstall: onInstall)
-                } else {
-                    cards
-                }
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("My VMs")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: onShowJIT) {
-                        JITBadge()
+            ScrollViewReader { proxy in
+                Group {
+                    if store.machines.isEmpty {
+                        emptyState
+                    } else {
+                        cards
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Install a VM", systemImage: "plus", action: onInstall)
-                }
-            }
-            .confirmationDialog(
-                "Delete \(deleting?.name ?? "")?",
-                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                titleVisibility: .visible,
-                presenting: deleting
-            ) { machine in
-                Button("Delete VM", role: .destructive) {
+                .background(.clear)
+                .toolbar(.hidden, for: .navigationBar)
+                .confirmSheet(
+                    isPresented: Binding(get: { deleting != nil },
+                                         set: { if !$0 { deleting = nil } }),
+                    systemImage: "trash",
+                    title: "Delete \(deleting?.name ?? "VM")?",
+                    message: "Its disk (\(Format.bytes(Int64((deleting?.diskUsedGB ?? 0) * 1e9)))) is removed from this iPhone. This can't be undone.",
+                    confirmTitle: "Delete VM",
+                    cancelTitle: "Keep VM",
+                    isDestructive: true,
+                    style: theme.confirmStyle
+                ) {
                     // Not out from under it while it runs.
+                    guard let machine = deleting else { return }
                     if runner.machineID == machine.id { runner.stop() }
                     store.delete(machine)
                 }
-            } message: { machine in
-                Text("Its disk (\(Format.bytes(Int64(machine.diskUsedGB * 1e9)))) is removed from this iPhone. This can't be undone.")
-            }
-            .sheet(item: $editing) { machine in
-                MachineSettingsSheet(machine: machine)
+                .sheet(item: $editing) { machine in
+                    MachineSettingsSheet(machine: machine)
+                }
+                .onChange(of: reselectToken) {
+                    withAnimation(theme.motion.adapted(theme.motion.smooth, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(Self.topAnchor, anchor: .top)
+                    }
+                }
             }
         }
     }
@@ -69,20 +74,72 @@ struct HomeScreen: View {
         cardHeight = (viewport.visibleHeight * 0.75).rounded()
     }
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: theme.space.lg) {
+            HStack(spacing: theme.space.md) {
+                HStack(spacing: theme.space.sm) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(theme.type.headline)
+                        .foregroundStyle(theme.color.accentOn)
+                        .frame(width: 36, height: 36)
+                        .background {
+                            RoundedRectangle(cornerRadius: theme.radius.xs, style: .continuous)
+                                .fill(theme.color.accent)
+                        }
+                    Text("crate")
+                        .font(theme.type.title2)
+                        .foregroundStyle(theme.color.textPrimary)
+                }
+                Spacer(minLength: theme.space.sm)
+                Button(action: onShowJIT) {
+                    JITBadge()
+                }
+                .buttonStyle(.plain)
+                GlassButton(systemImage: "plus",
+                                 label: "Install a VM",
+                                 action: onInstall)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+
+            ScreenHeader(
+                eyebrow: "Crate / on device",
+                title: "My VMs",
+                subtitle: subtitle
+            )
+        }
+        .padding(.top, theme.space.sm)
+    }
+
+    private var subtitle: String {
+        let count = store.machines.count
+        let installed = count == 1 ? "1 virtual machine installed on this iPhone"
+                                   : "\(count) virtual machines installed on this iPhone"
+        if let id = runner.machineID,
+           let running = store.machines.first(where: { $0.id == id }) {
+            return "\(running.name) is running · \(installed)"
+        }
+        return installed
+    }
+
     private var cards: some View {
         ScrollView {
-            LazyVStack(spacing: 20) {
-                ForEach(store.machines) { machine in
-                    MachineCard(
-                        machine: machine,
-                        onStart: { onStart(machine) },
-                        onEditSettings: { editing = machine },
-                        onDelete: { deleting = machine })
-                    // At the accessibility text sizes a card grows to fit its text.
-                    .frame(height: typeSize.isAccessibilitySize ? nil : cardHeight)
+            VStack(alignment: .leading, spacing: theme.space.lg) {
+                header.id(Self.topAnchor)
+                LazyVStack(spacing: theme.space.lg) {
+                    ForEach(store.machines) { machine in
+                        MachineCard(
+                            machine: machine,
+                            onStart: { onStart(machine) },
+                            onEditSettings: { editing = machine },
+                            onDelete: { deleting = machine })
+                        // At the accessibility text sizes a card grows to fit its text.
+                        .frame(height: typeSize.isAccessibilitySize ? nil : cardHeight)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .padding(.horizontal, theme.space.margin)
+            .padding(.bottom, theme.space.lg)
         }
         .scrollTargetBehavior(.viewAligned)
         .onGeometryChange(for: Viewport.self) { proxy in
@@ -90,8 +147,27 @@ struct HomeScreen: View {
         } action: { viewport in
             fixCardHeight(for: viewport)
         }
-        .contentMargins(.horizontal, 16, for: .scrollContent)
-        .contentMargins(.vertical, 12, for: .scrollContent)
+    }
+
+    private var emptyState: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.space.xl) {
+                header.id(Self.topAnchor)
+                OutcomeScreen(
+                    outcome: .empty,
+                    title: "No VMs yet",
+                    message: "Install Debian or Arch Linux to get started. It downloads once, then runs right on this iPhone.",
+                    primaryTitle: "Install a VM",
+                    primaryAction: onInstall,
+                    eyebrow: "Start here",
+                    style: theme.outcomeStyle
+                )
+                .frame(maxWidth: .infinity)
+                .surface(.e2, radius: theme.radius.xl)
+            }
+            .padding(.horizontal, theme.space.margin)
+            .padding(.bottom, theme.space.xxl)
+        }
     }
 }
 
@@ -116,46 +192,29 @@ private struct Viewport: Equatable {
 /// the only sign: the label says it too.
 struct JITBadge: View {
     @Environment(JITSession.self) private var jit
+    @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .subheadline) private var dotSize = 8
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.space.sm) {
             if jit.isTurningOn || jit.state == .checking {
                 ProgressView()
                     .controlSize(.mini)
+                    .tint(theme.color.textPrimary)
             } else {
                 Circle()
-                    .fill(jit.isOn ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
+                    .fill(jit.isOn ? theme.color.success : theme.color.textTertiary)
                     .frame(width: dotSize, height: dotSize)
             }
             Text("JIT")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(jit.isOn ? .primary : .secondary)
+                .font(theme.type.subhead.weight(.semibold))
+                .foregroundStyle(jit.isOn ? theme.color.textPrimary : theme.color.textSecondary)
         }
+        .padding(.horizontal, theme.space.md)
+        .frame(minHeight: 44)
+        .glassSurface(.capsule, interactive: false, style: theme.glassStyle)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(jit.isOn ? "JIT is on" : jit.isTurningOn ? "Turning JIT on" : "JIT is off")
         .accessibilityHint("Shows JIT settings")
-    }
-}
-
-/// Home with nothing installed: points at the Install tab.
-struct EmptyHome: View {
-    let onInstall: () -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("No VMs Yet", systemImage: "shippingbox")
-        } description: {
-            Text("Install Debian or Arch Linux to get started. It downloads once, then runs right on this iPhone.")
-        } actions: {
-            Button(action: onInstall) {
-                Label("Install a VM", systemImage: "arrow.down.circle.fill")
-                    .font(.headline)
-                    .padding(.horizontal, 8)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-        }
     }
 }

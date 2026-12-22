@@ -10,8 +10,14 @@ struct InstallScreen: View {
     @Environment(MachineStore.self) private var store
     @Environment(Installer.self) private var installer
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let onShowHome: () -> Void
+    /// Changes when the person taps the tab they are already on.
+    let reselectToken: Int
+
+    private static let topAnchor = "installTop"
 
     @State private var catalog = CatalogState.loading
     @State private var selectedID: String?
@@ -64,111 +70,131 @@ struct InstallScreen: View {
         return freeBytes.map { $0 >= neededBytes(selected) } ?? true
     }
 
+    private var hasInstallControls: Bool {
+        selected != nil || installer.phase != .idle
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                imagesSection
-                    .disabled(installer.isBusy)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: theme.space.xl) {
+                        ScreenHeader(
+                            eyebrow: "Crate / new machine",
+                            title: "Install VMs",
+                            subtitle: "Pick a Linux image, give it memory and a disk, then make the account you'll sign in with."
+                        )
+                        .id(Self.topAnchor)
 
-                Section {
-                    Picker("Memory limit", selection: $memoryGB) {
-                        ForEach(Self.memoryChoices, id: \.self) { gb in
-                            Text("\(gb) GB").tag(gb)
+                        imagesSection
+                            .disabled(installer.isBusy)
+
+                        memorySection
+                            .disabled(installer.isBusy)
+
+                        diskSection
+                            .disabled(installer.isBusy)
+
+                        // At accessibility text sizes a pinned bar would cover half
+                        // the screen, so the install controls scroll with the page.
+                        if typeSize.isAccessibilitySize, hasInstallControls {
+                            SectionCard("Install", systemImage: "arrow.down.circle") {
+                                installControls
+                            }
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                } header: {
-                    Text("Memory Limit")
-                } footer: {
-                    Text(memoryFooter)
+                    .padding(.horizontal, theme.space.margin)
+                    .padding(.top, theme.space.sm)
+                    .padding(.bottom, theme.space.xxl)
                 }
-                .disabled(installer.isBusy)
-
-                Section {
-                    diskSlider
-                } header: {
-                    Text("Disk Size")
-                } footer: {
-                    Text(diskFooter)
-                }
-                .disabled(installer.isBusy)
-
-                // At the accessibility text sizes a pinned bar would cover half
-                // the screen, so Install scrolls with the list instead.
-                if typeSize.isAccessibilitySize {
-                    Section {
-                        installControls
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-            }
-            .navigationTitle("Install Vms")
-            .safeAreaInset(edge: .bottom) {
-                if !typeSize.isAccessibilitySize, selected != nil || installer.phase != .idle {
-                    installControls
-                        .padding(.horizontal, 20)
-                        .padding(.top, 14)
-                        .padding(.bottom, 10)
-                        .background(.bar)
-                }
-            }
-            .task { await loadCatalog() }
-            .refreshable { await loadCatalog() }
-            .onChange(of: selectedID) {
-                // A finished install belongs to the image it was for.
-                if case .done = installer.phase { installer.reset() }
-            }
-            .sheet(isPresented: $askingForAccount) {
-                if let selected {
-                    AccountSheet(image: selected) { owner in
-                        askingForAccount = false
-                        installer.install(selected, memoryGB: memoryGB, diskGB: diskGB, owner: owner, into: store)
+                .background(.clear)
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .bottom) {
+                    if !typeSize.isAccessibilitySize, hasInstallControls {
+                        VStack(spacing: 0) {
+                            Hairline()
+                            installControls
+                                .padding(.horizontal, theme.space.margin)
+                                .padding(.top, theme.space.md)
+                                .padding(.bottom, theme.space.sm)
+                        }
+                        .background(theme.color.surface)
                     }
                 }
-            }
-            .alert(cancelTitle, isPresented: $confirmingCancel) {
-                Button("Stop Installing", role: .destructive) { installer.cancel() }
-                Button("Keep Installing", role: .cancel) {}
-            } message: {
-                Text("What's downloaded so far is discarded.")
+                .task { await loadCatalog() }
+                .refreshable { await loadCatalog() }
+                .onChange(of: selectedID) {
+                    // A finished install belongs to the image it was for.
+                    if case .done = installer.phase { installer.reset() }
+                }
+                .sheet(isPresented: $askingForAccount) {
+                    if let selected {
+                        AccountSheet(image: selected) { owner in
+                            askingForAccount = false
+                            installer.install(selected, memoryGB: memoryGB, diskGB: diskGB, owner: owner, into: store)
+                        }
+                    }
+                }
+                .confirmSheet(
+                    isPresented: $confirmingCancel,
+                    systemImage: "stop.circle",
+                    title: cancelTitle,
+                    message: "What's downloaded so far is discarded.",
+                    confirmTitle: "Stop Installing",
+                    cancelTitle: "Keep Installing",
+                    isDestructive: true,
+                    style: theme.confirmStyle
+                ) {
+                    installer.cancel()
+                }
+                .onChange(of: reselectToken) {
+                    withAnimation(theme.motion.adapted(theme.motion.smooth, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(Self.topAnchor, anchor: .top)
+                    }
+                }
             }
         }
     }
 
+    // MARK: - Catalog
+
     @ViewBuilder
     private var imagesSection: some View {
-        Section {
+        SectionCard("Linux", systemImage: "shippingbox") {
             switch catalog {
             case .loading:
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
+                VStack(spacing: theme.space.md) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        SkeletonLoader(shape: .rounded(theme.radius.md), style: theme.skeletonStyle)
+                            .frame(height: 64)
+                    }
                 }
-                .padding(.vertical, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Loading images")
+
             case .failed(let message):
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.space.md) {
                     Text(message)
-                        .foregroundStyle(.secondary)
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Try Again") { Task { await loadCatalog() } }
+                        .buttonStyle(CapsuleButtonStyle(kind: .secondary, fullWidth: false))
                 }
-                .padding(.vertical, 4)
+
             case .loaded(let images):
-                ForEach(images) { image in
-                    CatalogRow(
-                        image: image,
-                        isSelected: image.id == selected?.id,
-                        isInstalled: store.isInstalled(image)
-                    ) {
-                        selectedID = image.id
+                VStack(spacing: theme.space.sm) {
+                    ForEach(images) { image in
+                        CatalogRow(
+                            image: image,
+                            isSelected: image.id == selected?.id,
+                            isInstalled: store.isInstalled(image)
+                        ) {
+                            selectedID = image.id
+                        }
                     }
                 }
             }
-        } header: {
-            Text("Linux")
         }
     }
 
@@ -183,6 +209,20 @@ struct InstallScreen: View {
         }
     }
 
+    // MARK: - Memory
+
+    private var memorySection: some View {
+        SectionCard("Memory Limit", systemImage: "memorychip", footer: memoryFooter) {
+            GlassSegments(
+                options: Self.memoryChoices,
+                selection: $memoryGB,
+                height: 44,
+                style: theme.segmentsStyle,
+                label: { gb in "\(gb) GB" }
+            )
+        }
+    }
+
     private var memoryFooter: String {
         var text = "The most memory the VM may use. You can change it later in the VM's settings."
         if let limit = MemoryReport().limit, UInt64(memoryGB) << 30 > limit {
@@ -193,24 +233,32 @@ struct InstallScreen: View {
 
     // MARK: - Disk size
 
-    /// The size, then a slider over the stops.
-    @ViewBuilder
+    private var diskSection: some View {
+        SectionCard("Disk Size", systemImage: "internaldrive", footer: diskFooter) {
+            InfoRow(label: "Disk", value: "\(diskGB) GB")
+
+            if diskStops.count > 1 {
+                Hairline()
+                diskSlider
+            }
+        }
+    }
+
+    /// A slider over the stops, between the smallest and largest the image and
+    /// device offer.
     private var diskSlider: some View {
         let stops = diskStops
-        LabeledContent("Disk", value: "\(diskGB) GB")
-            .monospacedDigit()
-        if stops.count > 1 {
-            Slider(value: diskStopIndex(in: stops), in: 0...Double(stops.count - 1), step: 1) {
-                Text("Disk Size")
-            } minimumValueLabel: {
-                Text("\(stops[0]) GB")
-            } maximumValueLabel: {
-                Text("\(stops[stops.count - 1]) GB")
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityValue("\(diskGB) GB")
+        return Slider(value: diskStopIndex(in: stops), in: 0...Double(stops.count - 1), step: 1) {
+            Text("Disk Size")
+        } minimumValueLabel: {
+            Text("\(stops[0]) GB")
+        } maximumValueLabel: {
+            Text("\(stops[stops.count - 1]) GB")
         }
+        .tint(theme.color.accent)
+        .font(theme.type.footnote)
+        .foregroundStyle(theme.color.textSecondary)
+        .accessibilityValue("\(diskGB) GB")
     }
 
     private func diskStopIndex(in stops: [Int]) -> Binding<Double> {
@@ -242,96 +290,154 @@ struct InstallScreen: View {
 
     @ViewBuilder
     private var installControls: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.space.md) {
             switch installer.phase {
             case .idle:
                 if let selected {
-                    Button {
-                        askingForAccount = true
-                    } label: {
-                        Label("Install \(selected.name)", systemImage: "arrow.down.circle.fill")
-                            .font(.title3.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
+                    VStack(spacing: theme.space.sm) {
+                        Button {
+                            askingForAccount = true
+                        } label: {
+                            Label("Install \(selected.name)", systemImage: "arrow.down.circle.fill")
+                        }
+                        .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                        .disabled(!hasRoom)
+
+                        Text(spaceNeeded(selected))
+                            .font(theme.type.footnote)
+                            .foregroundStyle(theme.color.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .disabled(!hasRoom)
-                    Text(spaceNeeded(selected))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                 }
+
             case .downloading(let done, let total):
                 progress(title: "Downloading \(installer.image?.name ?? "")…",
                          value: total > 0 ? Double(done) / Double(total) : 0,
                          detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · Keep crate open until it's done.",
                          cancellable: true)
+
             case .unpacking(let done, let total):
                 progress(title: "Unpacking \(installer.image?.name ?? "")…",
                          value: total > 0 ? Double(done) / Double(total) : 0,
                          detail: "\(Format.bytes(done)) of \(Format.bytes(total)) · Keep crate open until it's done.",
                          cancellable: true)
+
             case .finishing:
                 progress(title: "Installing \(installer.image?.name ?? "")…", value: nil,
                          detail: "Checking the disk and setting up your account", cancellable: false)
+
             case .done(let machine):
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title)
-                        .foregroundStyle(.green)
-                    VStack(alignment: .leading) {
-                        Text("\(machine.name) is installed")
-                            .font(.headline)
-                        Text("Its first start sets up your account.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Go to Home") {
-                        installer.reset()
-                        onShowHome()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                }
+                doneControls(machine)
+
             case .failed(let message):
-                HStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.title)
-                        .foregroundStyle(.orange)
-                    Text(message)
-                        .font(.subheadline)
-                    Spacer()
-                    Button("OK") { installer.reset() }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
+                failedControls(message)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func doneControls(_ machine: Machine) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: theme.space.md) {
+                HStack(alignment: .top, spacing: theme.space.md) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(theme.type.title2)
+                        .foregroundStyle(theme.color.success)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: theme.space.xxs) {
+                        Text("\(machine.name) is installed")
+                            .font(theme.type.headline)
+                            .foregroundStyle(theme.color.textPrimary)
+                        Text("Its first start sets up your account.")
+                            .font(theme.type.footnote)
+                            .foregroundStyle(theme.color.textSecondary)
+                    }
                 }
+                Button("Go to Home") {
+                    installer.reset()
+                    onShowHome()
+                }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+            }
+        } else {
+            HStack(spacing: theme.space.md) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(theme.type.title2)
+                    .foregroundStyle(theme.color.success)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: theme.space.xxs) {
+                    Text("\(machine.name) is installed")
+                        .font(theme.type.headline)
+                        .foregroundStyle(theme.color.textPrimary)
+                    Text("Its first start sets up your account.")
+                        .font(theme.type.footnote)
+                        .foregroundStyle(theme.color.textSecondary)
+                }
+                Spacer(minLength: theme.space.sm)
+                Button("Go to Home") {
+                    installer.reset()
+                    onShowHome()
+                }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary, fullWidth: false))
             }
         }
     }
 
+    @ViewBuilder
+    private func failedControls(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.md) {
+            HStack(alignment: .top, spacing: theme.space.md) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(theme.type.title2)
+                    .foregroundStyle(theme.color.warning)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button("OK") { installer.reset() }
+                .buttonStyle(CapsuleButtonStyle(kind: .secondary, fullWidth: typeSize.isAccessibilitySize))
+        }
+    }
+
     private func progress(title: String, value: Double?, detail: String, cancellable: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(alignment: .leading, spacing: theme.space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.sm) {
                 Text(title)
-                    .font(.headline)
-                Spacer()
+                    .font(theme.type.headline)
+                    .foregroundStyle(theme.color.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: theme.space.sm)
                 if cancellable {
-                    Button("Cancel") { confirmingCancel = true }
+                    Button {
+                        confirmingCancel = true
+                    } label: {
+                        Text("Cancel")
+                            .font(theme.type.subhead.weight(.semibold))
+                            .foregroundStyle(theme.color.danger)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             if let value {
                 ProgressView(value: value)
+                    .tint(theme.color.accent)
             } else {
                 ProgressView()
+                    .tint(theme.color.accent)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(detail)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(theme.type.footnote)
+                .foregroundStyle(theme.color.textSecondary)
                 .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -389,6 +495,7 @@ struct AccountSheet: View {
     let onInstall: (SeedDisk) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     @State private var user = ""
     @State private var password = ""
     @State private var hostname = ""
@@ -401,80 +508,135 @@ struct AccountSheet: View {
     private var hostnameValid: Bool { SeedDisk.isValid(hostname: hostname) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("User Name", text: $user)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    passwordField(shown: showsPassword)
-                } header: {
-                    Text("Your Account")
-                } footer: {
-                    if !user.isEmpty && !userValid {
-                        Text("Lowercase letters, numbers, \"-\" and \"_\", starting with a letter.")
-                    } else {
-                        Text("What you sign in to \(image.name) with. crate keeps only a hash of the password.")
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.space.xl) {
+                HStack {
+                    Spacer()
+                    GlassButton(systemImage: "xmark", label: "Cancel") { dismiss() }
                 }
-                Section {
-                    TextField("Computer Name", text: $hostname)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } footer: {
-                    if !hostname.isEmpty && !hostnameValid {
-                        Text("Lowercase letters, numbers and \"-\".")
-                    } else {
-                        Text("The name \(image.name) goes by on the network.")
-                    }
+
+                ScreenHeader(
+                    eyebrow: "New machine",
+                    title: "Install \(image.name)",
+                    subtitle: "Set up the account you'll sign in with and the name this machine goes by on the network."
+                )
+
+                SectionCard("Your Account", systemImage: "person.crop.circle") {
+                    FormField(
+                        "User Name",
+                        text: $user,
+                        help: "What you sign in to \(image.name) with. crate keeps only a hash of the password.",
+                        validation: .live,
+                        validate: { value in
+                            guard !value.isEmpty else { return nil }
+                            return SeedDisk.isValid(user: value)
+                                ? nil
+                                : "Lowercase letters, numbers, \"-\" and \"_\", starting with a letter."
+                        },
+                        textContentType: .username,
+                        style: theme.formFieldStyle
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                    Hairline()
+
+                    passwordField
+                }
+
+                SectionCard("Computer Name", systemImage: "desktopcomputer") {
+                    FormField(
+                        "Computer Name",
+                        text: $hostname,
+                        help: "The name \(image.name) goes by on the network.",
+                        validation: .live,
+                        validate: { value in
+                            guard !value.isEmpty else { return nil }
+                            return SeedDisk.isValid(hostname: value)
+                                ? nil
+                                : "Lowercase letters, numbers and \"-\"."
+                        },
+                        style: theme.formFieldStyle
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 }
             }
-            .navigationTitle("Install \(image.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            .padding(.horizontal, theme.space.margin)
+            .padding(.top, theme.space.lg)
+            .padding(.bottom, theme.space.xxl)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(theme.color.background)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                Hairline()
+                Button("Install") {
+                    onInstall(SeedDisk(user: user, password: password, hostname: hostname,
+                                       timeZone: TimeZone.current.identifier,
+                                       vendorData: image.vendorData))
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Install") {
-                        onInstall(SeedDisk(user: user, password: password, hostname: hostname,
-                                           timeZone: TimeZone.current.identifier,
-                                           vendorData: image.vendorData))
-                    }
-                    .disabled(!userValid || password.isEmpty || !hostnameValid)
-                }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
+                .disabled(!userValid || password.isEmpty || !hostnameValid)
+                .padding(.horizontal, theme.space.margin)
+                .padding(.top, theme.space.md)
+                .padding(.bottom, theme.space.sm)
             }
-            .onAppear {
-                if hostname.isEmpty { hostname = image.distributionID }
-            }
+            .background(theme.color.surface)
+        }
+        .presentationBackground(theme.color.background)
+        .presentationCornerRadius(theme.radius.xl)
+        .onAppear {
+            if hostname.isEmpty { hostname = image.distributionID }
         }
     }
 
     /// The password field, and the eye that shows or hides what's in it.
     /// Swapping the field drops the keyboard, so focus is put back.
-    private func passwordField(shown: Bool) -> some View {
-        HStack {
-            Group {
-                if shown {
-                    TextField("Password", text: $password)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } else {
-                    SecureField("Password", text: $password)
+    private var passwordField: some View {
+        VStack(alignment: .leading, spacing: theme.space.sm) {
+            Text("PASSWORD")
+                .font(theme.type.eyebrow)
+                .tracking(0.8)
+                .foregroundStyle(theme.color.textSecondary)
+
+            HStack(spacing: theme.space.sm) {
+                Group {
+                    if showsPassword {
+                        TextField("Password", text: $password)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } else {
+                        SecureField("Password", text: $password)
+                    }
                 }
+                .font(theme.type.body)
+                .foregroundStyle(theme.color.textPrimary)
+                .tint(theme.color.accent)
+                .textContentType(.newPassword)
+                .focused($passwordFocused)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    let wasFocused = passwordFocused
+                    showsPassword.toggle()
+                    if wasFocused { DispatchQueue.main.async { passwordFocused = true } }
+                } label: {
+                    Image(systemName: showsPassword ? "eye.slash" : "eye")
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.textSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showsPassword ? "Hide Password" : "Show Password")
             }
-            .textContentType(.newPassword)
-            .focused($passwordFocused)
-            Button(shown ? "Hide Password" : "Show Password",
-                   systemImage: shown ? "eye.slash" : "eye") {
-                let wasFocused = passwordFocused
-                showsPassword.toggle()
-                if wasFocused { DispatchQueue.main.async { passwordFocused = true } }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
+            .padding(.leading, theme.space.lg)
+            .padding(.trailing, theme.space.xs)
+            .frame(minHeight: 56)
+            .glassSurface(.rect(cornerRadius: theme.radius.md),
+                          interactive: true,
+                          style: theme.glassStyle)
         }
     }
 }
@@ -489,40 +651,77 @@ struct CatalogRow: View {
     let onSelect: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 14) {
+            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: theme.space.md) {
+                iconTile
+
                 text
-                Spacer(minLength: 0)
-                checkmark
+
+                Spacer(minLength: theme.space.sm)
+
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(theme.type.title3)
+                    .foregroundStyle(isSelected ? theme.color.accent : theme.color.textTertiary)
+                    .accessibilityHidden(true)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, theme.space.sm)
+            .padding(.horizontal, theme.space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected ? theme.color.accentSoft : Color.clear,
+                in: RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous)
+            )
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: theme.radius.md, style: .continuous)
+                        .strokeBorder(theme.color.accent.opacity(0.45), lineWidth: 1)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    private var iconTile: some View {
+        let seed = image.name.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let tile = theme.color.tile(seed)
+        return ZStack {
+            RoundedRectangle(cornerRadius: theme.radius.sm, style: .continuous)
+                .fill(tile.fill)
+            Image(systemName: "terminal.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .foregroundStyle(tile.on)
+        }
+        .frame(width: 44, height: 44)
+        .accessibilityHidden(true)
+    }
+
     private var text: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: theme.space.xxs) {
             let nameAndVersion = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: theme.space.xxs))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: theme.space.xs))
             nameAndVersion {
                 Text(image.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(theme.type.headline)
+                    .foregroundStyle(theme.color.textPrimary)
                     .layoutPriority(1)
                 Text(image.version)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.textSecondary)
                     .monospacedDigit()
             }
             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+
             Text(details)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.textSecondary)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         }
     }
@@ -532,11 +731,5 @@ struct CatalogRow: View {
         var parts = [image.desktop, Format.bytes(image.downloadBytes)]
         if isInstalled { parts.append("Installed") }
         return parts.joined(separator: " · ")
-    }
-
-    private var checkmark: some View {
-        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-            .font(.title2)
-            .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
     }
 }

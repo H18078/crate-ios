@@ -7,6 +7,16 @@ import SwiftUI
 /// JIT, memory, graphics, logs and the licenses.
 struct SettingsScreen: View {
     @Environment(JITSession.self) private var jit
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let reselectToken: Int
+
+    private enum SettingsRoute: Hashable {
+        case acknowledgements
+    }
+
+    private static let topAnchor = "settingsTop"
 
     @AppStorage(SettingsKey.jitMethod) private var jitMethod = JITMethod.standard.rawValue
     @AppStorage(SettingsKey.jitAtLaunch) private var jitAtLaunch = true
@@ -17,35 +27,58 @@ struct SettingsScreen: View {
 
     @State private var memory = MemoryReport()
     @State private var logURL: URL?
+    @State private var path = NavigationPath()
     @ScaledMetric(relativeTo: .body) private var statusDotSize = 9
 
     var body: some View {
-        NavigationStack {
-            Form {
-                jitSection
-                memorySection
-                graphicsSection
-                logsSection
-                aboutSection
+        NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: theme.space.xl) {
+                        ScreenHeader(
+                            eyebrow: "Crate / device",
+                            title: "Settings",
+                            subtitle: "Tune JIT, memory, graphics and logs for this iPhone."
+                        )
+                        .id(Self.topAnchor)
+                        jitSection
+                        memorySection
+                        graphicsSection
+                        logsSection
+                        aboutSection
+                    }
+                    .padding(.horizontal, theme.space.margin)
+                    .padding(.top, theme.space.sm)
+                    .padding(.bottom, theme.space.xxl)
+                }
+                .background(.clear)
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: SettingsRoute.self) { route in
+                    switch route {
+                    case .acknowledgements:
+                        AcknowledgementsScreen()
+                    }
+                }
+                .task { await refreshMemory() }
+                .onAppear { logURL = logsEnabled ? LogExport.prepare() : nil }
+                .onChange(of: reselectToken) {
+                    withAnimation(theme.motion.adapted(theme.motion.smooth, reduceMotion: reduceMotion)) {
+                        path = NavigationPath()
+                        proxy.scrollTo(Self.topAnchor, anchor: .top)
+                    }
+                }
             }
-            .navigationTitle("Settings")
-            .task { await refreshMemory() }
-            .onAppear { logURL = logsEnabled ? LogExport.prepare() : nil }
         }
     }
 
     // MARK: - JIT
 
     private var jitSection: some View {
-        Section {
-            LabeledContent("Status") {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: statusDotSize, height: statusDotSize)
-                    Text(statusText)
-                }
-            }
+        SectionCard("JIT", systemImage: "bolt.fill", footer: jitFooter) {
+            statusRow
+
+            Hairline()
+
             if !jit.isOn {
                 Button {
                     Task { await jit.turnOn(JITMethod(rawValue: jitMethod) ?? .standard) }
@@ -58,37 +91,98 @@ struct SettingsScreen: View {
                         }
                     }
                 }
+                .buttonStyle(CapsuleButtonStyle(kind: .primary))
                 .disabled(jit.isTurningOn || jit.state == .checking || jit.state == .off(.notEligible))
+
+                Hairline()
             }
-            Picker("Method", selection: $jitMethod) {
-                ForEach(JITMethod.allCases) { method in
-                    Text(method.title).tag(method.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
+
+            SelectMenu("Method",
+                       selection: methodSelection,
+                       options: JITMethod.allCases.map(\.title),
+                       style: theme.selectStyle)
+
             if selectedMethod == .builtInStikJIT {
-                Button {
-                    jit.showingSetup = true
-                } label: {
-                    LabeledContent {
-                        Text(jit.isPaired ? "Paired" : "Not Set Up")
-                    } label: {
-                        Label("Set Up JIT", systemImage: "checklist")
-                    }
-                }
+                Hairline()
+                setupRow
             }
-            Toggle("Turn on JIT when crate opens", isOn: $jitAtLaunch)
-            Picker("Code region", selection: $codeRegionMB) {
-                ForEach(CodeRegion.choices, id: \.self) { mb in
-                    Text("\(mb) MB").tag(mb)
-                }
-            }
-            .pickerStyle(.menu)
-        } header: {
-            Text("JIT")
-        } footer: {
-            Text(jitFooter)
+
+            Hairline()
+
+            LiquidSwitch("Turn on JIT when crate opens",
+                         isOn: $jitAtLaunch,
+                         symbol: "power",
+                         style: theme.switchStyle)
+
+            Hairline()
+
+            SelectMenu("Code region",
+                       selection: $codeRegionMB,
+                       options: CodeRegion.choices,
+                       style: theme.selectStyle,
+                       label: { "\($0) MB" })
         }
+    }
+
+    private var statusRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.space.md) {
+            Image(systemName: "waveform.path.ecg")
+                .font(theme.type.subhead)
+                .foregroundStyle(theme.color.textSecondary)
+                .frame(width: 22)
+            Text("Status")
+                .font(theme.type.body)
+                .foregroundStyle(theme.color.textPrimary)
+            Spacer(minLength: theme.space.md)
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.sm) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: statusDotSize, height: statusDotSize)
+                    .accessibilityHidden(true)
+                Text(statusText)
+                    .font(theme.type.body.weight(.medium))
+                    .foregroundStyle(theme.color.textSecondary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var setupRow: some View {
+        Button {
+            jit.showingSetup = true
+        } label: {
+            HStack(spacing: theme.space.md) {
+                Image(systemName: "checklist")
+                    .font(theme.type.subhead)
+                    .foregroundStyle(theme.color.textSecondary)
+                    .frame(width: 22)
+                Text("Set Up JIT")
+                    .font(theme.type.body)
+                    .foregroundStyle(theme.color.textPrimary)
+                Spacer(minLength: theme.space.md)
+                Text(jit.isPaired ? "Paired" : "Not Set Up")
+                    .font(theme.type.subhead.weight(.medium))
+                    .foregroundStyle(theme.color.textSecondary)
+                Image(systemName: "chevron.right")
+                    .font(theme.type.caption.weight(.bold))
+                    .foregroundStyle(theme.color.textTertiary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the JIT setup walkthrough")
+    }
+
+    private var methodSelection: Binding<String> {
+        Binding(
+            get: { selectedMethod.title },
+            set: { title in
+                guard let method = JITMethod.allCases.first(where: { $0.title == title }) else { return }
+                jitMethod = method.rawValue
+            })
     }
 
     private var statusText: String {
@@ -103,10 +197,10 @@ struct SettingsScreen: View {
 
     private var statusColor: Color {
         switch jit.state {
-        case .on: .green
-        case .failed: .orange
-        case .off where jit.isOn: .green
-        case .checking, .off: .gray
+        case .on: theme.color.success
+        case .failed: theme.color.warning
+        case .off where jit.isOn: theme.color.success
+        case .checking, .off: theme.color.textTertiary
         }
     }
 
@@ -130,26 +224,18 @@ struct SettingsScreen: View {
     // MARK: - Memory
 
     private var memorySection: some View {
-        Section {
-            LabeledContent("Increased limit",
-                           value: memory.hasIncreasedLimit ? "Yes" : "No")
-            LabeledContent("Memory limit") {
-                Text(memory.limit.map { Format.memory($0) } ?? "Not reported")
-                    .monospacedDigit()
-            }
-            LabeledContent("Available memory") {
-                Text(memory.available.map { Format.memory($0, decimals: 2) } ?? "Not reported")
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            LabeledContent("Total memory") {
-                Text(Format.memory(memory.physical))
-                    .monospacedDigit()
-            }
-        } header: {
-            Text("Memory")
-        } footer: {
-            Text(memoryFooter)
+        SectionCard("Memory", systemImage: "memorychip", footer: memoryFooter) {
+            InfoRow(label: "Increased limit",
+                         value: memory.hasIncreasedLimit ? "Yes" : "No")
+            Hairline()
+            InfoRow(label: "Memory limit",
+                         value: memory.limit.map { Format.memory($0) } ?? "Not reported")
+            Hairline()
+            InfoRow(label: "Available memory",
+                         value: memory.available.map { Format.memory($0, decimals: 2) } ?? "Not reported")
+            Hairline()
+            InfoRow(label: "Total memory",
+                         value: Format.memory(memory.physical))
         }
     }
 
@@ -174,47 +260,65 @@ struct SettingsScreen: View {
     private var graphicsSection: some View {
         let inBuild = VulkanDriver.kosmicKrispPath != nil
         let available = inBuild && VulkanDriver.gpuRunsKosmicKrisp
-        return Section {
+        return SectionCard("Graphics", systemImage: "cube.transparent", footer: graphicsFooter) {
             if available {
-                Picker("Vulkan driver", selection: $vulkanDriver) {
-                    ForEach(VulkanDriver.allCases) { driver in
-                        Text(driver.name).tag(driver.rawValue)
-                    }
-                }
+                SelectMenu("Vulkan driver",
+                           selection: driverSelection,
+                           options: VulkanDriver.allCases.map(\.name),
+                           style: theme.selectStyle)
             } else {
-                LabeledContent("Vulkan driver", value: VulkanDriver.moltenVK.name)
+                InfoRow(label: "Vulkan driver", value: VulkanDriver.moltenVK.name)
             }
-        } header: {
-            Text("Graphics")
-        } footer: {
-            Text(available
-                 ? "What runs the VMs' Vulkan apps on the GPU. KosmicKrisp runs more of them, Blender among them, and hands their frames straight to the desktop. MoltenVK is there in case an app misbehaves on KosmicKrisp. A change applies the next time crate opens."
-                 : inBuild
-                 ? "The VMs' Vulkan apps run on MoltenVK: KosmicKrisp needs a GPU with Metal 4."
-                 : "The VMs' Vulkan apps run on MoltenVK: this build of crate doesn't include KosmicKrisp.")
         }
+    }
+
+    private var driverSelection: Binding<String> {
+        Binding(
+            get: { VulkanDriver(rawValue: vulkanDriver)?.name ?? VulkanDriver.moltenVK.name },
+            set: { name in
+                guard let driver = VulkanDriver.allCases.first(where: { $0.name == name }) else { return }
+                vulkanDriver = driver.rawValue
+            })
+    }
+
+    private var graphicsFooter: String {
+        let inBuild = VulkanDriver.kosmicKrispPath != nil
+        let available = inBuild && VulkanDriver.gpuRunsKosmicKrisp
+        return available
+            ? "What runs the VMs' Vulkan apps on the GPU. KosmicKrisp runs more of them, Blender among them, and hands their frames straight to the desktop. MoltenVK is there in case an app misbehaves on KosmicKrisp. A change applies the next time crate opens."
+            : inBuild
+            ? "The VMs' Vulkan apps run on MoltenVK: KosmicKrisp needs a GPU with Metal 4."
+            : "The VMs' Vulkan apps run on MoltenVK: this build of crate doesn't include KosmicKrisp."
     }
 
     // MARK: - Logs
 
     private var logsSection: some View {
-        Section {
-            Toggle("Collect Logs", isOn: $logsEnabled)
+        SectionCard("Logs", systemImage: "doc.text", footer: logsFooter) {
+            LiquidSwitch("Collect Logs",
+                         isOn: $logsEnabled,
+                         symbol: "doc.text",
+                         style: theme.switchStyle)
                 .onChange(of: logsEnabled) { _, on in
                     AppLog.setEnabled(on)
                     logURL = on ? LogExport.prepare() : nil
                 }
-            Toggle("Track Memory Use", isOn: $trackMemory)
+
+            Hairline()
+
+            LiquidSwitch("Track Memory Use",
+                         isOn: $trackMemory,
+                         symbol: "memorychip",
+                         style: theme.switchStyle)
                 .disabled(!logsEnabled)
+
             if let logURL {
+                Hairline()
                 ShareLink(item: logURL) {
                     Label("Export Logs", systemImage: "square.and.arrow.up")
                 }
+                .buttonStyle(CapsuleButtonStyle(kind: .secondary))
             }
-        } header: {
-            Text("Logs")
-        } footer: {
-            Text(logsFooter)
         }
     }
 
@@ -234,12 +338,26 @@ struct SettingsScreen: View {
     // MARK: - About
 
     private var aboutSection: some View {
-        Section {
-            NavigationLink("Acknowledgements") { AcknowledgementsScreen() }
-        } header: {
-            Text("About")
-        } footer: {
-            Text("crate is open source under the MPL-2.0, and carries code from other projects under their own licenses.")
+        SectionCard("About", systemImage: "info.circle",
+                         footer: "crate is open source under the MPL-2.0, and carries code from other projects under their own licenses.") {
+            NavigationLink(value: SettingsRoute.acknowledgements) {
+                HStack(spacing: theme.space.md) {
+                    Image(systemName: "doc.text")
+                        .font(theme.type.subhead)
+                        .foregroundStyle(theme.color.textSecondary)
+                        .frame(width: 22)
+                    Text("Acknowledgements")
+                        .font(theme.type.body)
+                        .foregroundStyle(theme.color.textPrimary)
+                    Spacer(minLength: theme.space.md)
+                    Image(systemName: "chevron.right")
+                        .font(theme.type.caption.weight(.bold))
+                        .foregroundStyle(theme.color.textTertiary)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 }

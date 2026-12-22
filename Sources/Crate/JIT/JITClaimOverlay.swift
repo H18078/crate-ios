@@ -17,39 +17,51 @@ import UIKit
 /// covers whatever is showing: the tabs, a VM's screen, a sheet.
 struct JITClaimOverlay: View {
     @Environment(JITSession.self) private var jit
+    @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .title2) private var side = 128
-    @ScaledMetric(relativeTo: .title2) private var dotSize = 14
+    @ScaledMetric(relativeTo: .title2) private var indicatorSize = 36
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.25)
+            theme.color.scrim
                 .ignoresSafeArea()
-            VStack(spacing: 14) {
-                Group {
-                    if case .done(let succeeded) = jit.authorizing {
-                        Circle()
-                            .fill(succeeded ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
-                            .frame(width: dotSize, height: dotSize)
-                    } else {
-                        ProgressView()
-                            .controlSize(.large)
-                    }
-                }
-                // The spinner's height, so the label doesn't move as it goes.
-                .frame(height: 36)
+            VStack(spacing: theme.space.md) {
+                indicator
+                    // The spinner's height, so the label doesn't move as it goes.
+                    .frame(height: indicatorSize)
                 Text("JIT")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(theme.type.title2)
+                    .foregroundStyle(theme.color.textPrimary)
             }
             .frame(minWidth: side, minHeight: side)
-            .padding(8)
-            .boxBackground()
+            .padding(theme.space.md)
+            .surface(.e3, radius: theme.radius.xl)
         }
         // Every touch, so nothing reaches the app underneath.
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder
+    private var indicator: some View {
+        if case .done(let succeeded) = jit.authorizing {
+            ZStack {
+                Circle()
+                    .fill(succeeded ? theme.color.success : theme.color.fill)
+                Image(systemName: succeeded ? "checkmark" : "xmark")
+                    .font(theme.type.headline)
+                    .foregroundStyle(succeeded ? theme.color.statusOn : theme.color.textSecondary)
+            }
+            .frame(width: indicatorSize, height: indicatorSize)
+            .accessibilityHidden(true)
+        } else {
+            ProgressView()
+                .controlSize(.large)
+                .tint(theme.color.accent)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -60,14 +72,6 @@ extension JITClaimOverlay {
         case .done(succeeded: false): "JIT is off"
         default: "Turning JIT on"
         }
-    }
-}
-
-private extension View {
-    /// The loading box: a material rounded square, as the system's.
-    func boxBackground() -> some View {
-        background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: .black.opacity(0.15), radius: 20, y: 4)
     }
 }
 

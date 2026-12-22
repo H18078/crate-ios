@@ -32,11 +32,15 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @Environment(JITSession.self) private var jit
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.theme) private var theme
     @AppStorage(SettingsKey.jitAtLaunch) private var jitAtLaunch = true
     @AppStorage(SettingsKey.jitMethod) private var jitMethod = JITMethod.standard.rawValue
 
     /// Crate reopens on the tab it was left on.
     @SceneStorage("tab") private var tab = AppTab.home
+    /// Bumped when the person taps the tab they are already on, so that tab
+    /// can scroll to the top and pop to its root, as the system tab bar did.
+    @State private var reselects: [AppTab: Int] = [:]
     @State private var running: Machine?
     @State private var didLaunch = false
     @State private var fold = FoldSignals()
@@ -57,13 +61,45 @@ struct RootView: View {
         forceRail || (fold.hasHinge && fold.verticalEdge == nil)
     }
 
+    private var dockItems: [FloatingDock.Item] {
+        AppTab.allCases.map { tab in
+            FloatingDock.Item(tab.title, systemImage: tab.systemImage)
+        }
+    }
+
+    private var dockSelection: Binding<Int> {
+        Binding(get: { AppTab.allCases.firstIndex(of: tab) ?? 0 },
+                set: { index in
+                    let next = AppTab.allCases[index]
+                    if next == tab {
+                        reselects[next, default: 0] += 1
+                    } else {
+                        tab = next
+                    }
+                })
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            tabs
+            ZStack(alignment: .bottom) {
+                tabs
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        Color.clear.frame(height: usesRail ? 0 : 78)
+                    }
+                if !usesRail {
+                    FloatingDock(items: dockItems,
+                                 selection: dockSelection,
+                                 style: theme.floatingDockStyle)
+                        .padding(.horizontal, theme.space.md)
+                        .padding(.bottom, theme.space.sm)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             if usesRail {
-                TabRail(selection: $tab)
+                TabRail(selection: $tab) { reselects[$0, default: 0] += 1 }
             }
         }
+        .background { Backdrop() }
         .readFoldSignals($fold)
         .environment(\.hasHinge, fold.hasHinge)
         // The JIT badge over everything while the code region is authorized.
@@ -88,18 +124,21 @@ struct RootView: View {
                 HomeScreen(
                     onStart: { running = $0 },
                     onInstall: { tab = .install },
-                    onShowJIT: { tab = .settings })
-                .toolbar(usesRail ? .hidden : .automatic, for: .tabBar)
+                    onShowJIT: { tab = .settings },
+                    reselectToken: reselects[.home, default: 0])
+                .toolbar(.hidden, for: .tabBar)
             }
             Tab(AppTab.install.title, systemImage: AppTab.install.systemImage, value: .install) {
-                InstallScreen(onShowHome: { tab = .home })
-                    .toolbar(usesRail ? .hidden : .automatic, for: .tabBar)
+                InstallScreen(onShowHome: { tab = .home },
+                              reselectToken: reselects[.install, default: 0])
+                    .toolbar(.hidden, for: .tabBar)
             }
             Tab(AppTab.settings.title, systemImage: AppTab.settings.systemImage, value: .settings) {
-                SettingsScreen()
-                    .toolbar(usesRail ? .hidden : .automatic, for: .tabBar)
+                SettingsScreen(reselectToken: reselects[.settings, default: 0])
+                    .toolbar(.hidden, for: .tabBar)
             }
         }
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func openLaunchTab() {
